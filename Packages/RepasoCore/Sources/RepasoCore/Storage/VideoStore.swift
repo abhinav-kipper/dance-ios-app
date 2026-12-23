@@ -39,10 +39,17 @@ public struct VideoStore: Sendable {
         }
     }
 
+    /// Deletes unreferenced files. Files newer than `olderThan` seconds are kept: they may belong to an import whose
+    /// library row isn't saved yet.
     @discardableResult
-    public func sweepOrphans(keeping referenced: Set<String>) -> [String] {
+    public func sweepOrphans(keeping referenced: Set<String>, olderThan minAge: TimeInterval = 600) -> [String] {
         let names = (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []
-        let orphans = names.filter { !referenced.contains($0) && !$0.hasPrefix(".") }.sorted()
+        let cutoff = Date(timeIntervalSinceNow: -minAge)
+        let orphans = names.filter { name in
+            guard !referenced.contains(name), !name.hasPrefix(".") else { return false }
+            let modified = (try? FileManager.default.attributesOfItem(atPath: url(for: name).path)[.modificationDate]) as? Date
+            return (modified ?? .distantPast) < cutoff
+        }.sorted()
         orphans.forEach(remove(fileName:))
         return orphans
     }

@@ -19,7 +19,7 @@ struct StorageTests {
         let root = try TestVideo.tempDir()
         let store = VideoStore(directory: root)
         for n in ["keep.mov", "orphan.mov"] { try Data([0]).write(to: root.appendingPathComponent(n)) }
-        #expect(store.sweepOrphans(keeping: ["keep.mov"]) == ["orphan.mov"])
+        #expect(store.sweepOrphans(keeping: ["keep.mov"], olderThan: 0) == ["orphan.mov"])
         #expect(FileManager.default.fileExists(atPath: root.appendingPathComponent("keep.mov").path))
     }
 
