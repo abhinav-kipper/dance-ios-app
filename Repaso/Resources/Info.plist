@@ -33,8 +33,29 @@
 	<string>1</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Repaso listens for short commands like "stop" and "back" while you practise. Audio stays on your iPhone.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Repaso imports your class videos so you can cut and practice clips, and removes them from Photos after import when you ask.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Repaso recognises your practice commands on this iPhone. Nothing is sent anywhere.</string>
+	<key>UIApplicationSceneManifest</key>
+	<dict>
+		<key>UIApplicationSupportsMultipleScenes</key>
+		<true/>
+		<key>UISceneConfigurations</key>
+		<dict>
+			<key>UIWindowSceneSessionRoleExternalDisplayNonInteractive</key>
+			<array>
+				<dict>
+					<key>UISceneConfigurationName</key>
+					<string>TV</string>
+					<key>UISceneDelegateClassName</key>
+					<string>$(PRODUCT_MODULE_NAME).TVSceneDelegate</string>
+				</dict>
+			</array>
+		</dict>
+	</dict>
 	<key>UILaunchScreen</key>
 	<dict>
 		<key>UIColorName</key>

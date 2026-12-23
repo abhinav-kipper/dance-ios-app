@@ -1,4 +1,5 @@
 import SwiftUI
+import AVFoundation
 import SwiftData
 import PhotosUI
 import RepasoCore
@@ -17,6 +18,12 @@ final class AppEnvironment {
     let thumbnails: ThumbnailStore
     let importer = ImportCoordinator()
     let previews = PreviewCoordinator()
+    let voice = VoiceController()
+    /// What a mirrored TV shows: the open Player's AVPlayer and a caption. Nil when no Player is open.
+    var tvPlayer: AVPlayer?
+    var tvCaption = ""
+    /// For the TV scene, which SwiftUI's environment doesn't reach.
+    nonisolated(unsafe) static weak var current: AppEnvironment?
     /// Set by a toast's Open button; Home navigates there.
     var pendingRoute: [Route]?
     var toast: ToastState?
@@ -29,6 +36,7 @@ final class AppEnvironment {
     init() throws {
         videos = try VideoStore.appDefault()
         thumbnails = try ThumbnailStore.appDefault(videos: videos)
+        Self.current = self
     }
 
     func library(_ ctx: ModelContext) -> LibraryService {

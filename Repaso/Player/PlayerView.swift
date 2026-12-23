@@ -95,11 +95,17 @@ struct PlayerView: View {
                             .transition(.opacity)
                     }
                 }
+                if env.voice.state != .off { VoiceStrip().padding(.horizontal, 12).padding(.top, 6) }
                 Spacer()
                 panel
             }
             .animation(.easeOut(duration: 0.2), value: showFrameChip)
             .overlay(alignment: .bottom) { peekGrabber }
+            if let chip = env.voice.chip {
+                CommandChipView(chip: chip)
+                    .transition(.scale(scale: 0.8).combined(with: .opacity))
+                    .allowsHitTesting(false)
+            }
             if request.items.count > 1 {
                 PageIndicator(count: request.items.count, index: index)
                     .frame(maxWidth: .infinity, alignment: .trailing)
@@ -107,6 +113,7 @@ struct PlayerView: View {
                     .allowsHitTesting(false)
             }
         }
+        .animation(.easeOut(duration: 0.25), value: env.voice.chip)
         .sensoryFeedback(.impact(weight: .light), trigger: index)
         .sensoryFeedback(.selection, trigger: steps)
         .sensoryFeedback(.impact(weight: .light), trigger: resets)
@@ -117,14 +124,22 @@ struct PlayerView: View {
             UIApplication.shared.isIdleTimerDisabled = true
             model.speed = speed
             loadCurrentClip()
+            env.tvPlayer = model.player
+            env.voice.perform = { [self] command in runVoice(command) }
         }
         .onDisappear {
             UIApplication.shared.isIdleTimerDisabled = false
             idleTask?.cancel()
             coverTimeout?.cancel()
+            env.voice.stop()
+            env.voice.perform = nil
+            env.tvPlayer = nil
+            env.tvCaption = ""
             model.tearDown()
         }
         .onChange(of: speed) { _, new in model.speed = new }
+        // Turning the mic on switches the audio session, which can stall playback: resume if it was playing.
+        .onChange(of: env.voice.isListening) { _, _ in if model.isPlaying { model.play() } }
         .onChange(of: model.isPlaying) { _, playing in
             if playing {
                 showFrameChip = false
@@ -178,12 +193,15 @@ struct PlayerView: View {
                 .accessibilityLabel("Reset zoom")
                 .transition(.opacity.combined(with: .scale(scale: 0.8)))
             } else {
-                // A plain fill, not Liquid Glass: the route picker redraws itself when AirPlay connects.
-                AirPlayButton()
-                    .frame(width: 44, height: 44)
-                    .background(Theme.overVideoTint, in: Circle())
-                    .accessibilityLabel("AirPlay")
-                    .transition(.opacity)
+                HStack(spacing: 8) {
+                    VoiceMicButton()
+                    // A plain fill, not Liquid Glass: the route picker redraws itself when AirPlay connects.
+                    AirPlayButton()
+                        .frame(width: 44, height: 44)
+                        .background(Theme.overVideoTint, in: Circle())
+                        .accessibilityLabel("AirPlay")
+                }
+                .transition(.opacity)
             }
         }
         .animation(Theme.motion(reduceMotion), value: framing.isZoomed)
@@ -710,6 +728,68 @@ struct PlayerView: View {
         loadCurrentClip()
     }
 
+    // MARK: Voice
+
+    /// Runs a voice command on this Player; returns the confirmation chip and how to undo it, or nil when it
+    /// can't apply (e.g. "faster" at 1×). Voice never changes the clip: practice stays on this video.
+    private func runVoice(_ command: VoiceCommand) -> (chip: CommandChip, undo: () -> Void)? {
+        let wasStepping = model.holdZone != .none
+        if command != .frameByFrame { model.endHold() }   // any other command stops frame-by-frame stepping
+        switch command {
+        case .reverse:
+            if wasStepping {
+                model.beginHold(.rewind)   // frame by frame, backwards
+                return (CommandChip(symbol: "backward.frame", text: "Reverse frame by frame"), { model.endHold() })
+            }
+            guard model.playReverse() else {
+                return (CommandChip(symbol: "exclamationmark.circle", text: "Can't reverse this video"), {})
+            }
+            return (CommandChip(symbol: "backward.fill", text: "Reverse \(SpeedControl.label(speed))"), { model.play() })
+        case .frameByFrame:
+            model.endHold()
+            model.beginHold(.forward)   // pauses, then one frame every 0.1s until another command
+            return (CommandChip(symbol: "forward.frame", text: "Frame by frame"), { model.endHold() })
+        case .micOff, .micOn, .undo:
+            return nil                // handled by VoiceController
+        case .pause:
+            // Always acts, even if the app thinks it's already paused: a stalled player must still respond.
+            model.pause()
+            return (CommandChip(symbol: "pause.fill", text: "Paused"), { model.play() })
+        case .play:
+            model.play()
+            return (CommandChip(symbol: "play.fill", text: "Play"), { model.pause() })
+        case .again:
+            model.restart()
+            return (CommandChip(symbol: "arrow.counterclockwise", text: "From the top"), {})
+        case .nextFrame, .previousFrame:
+            let count = command == .nextFrame ? 1 : -1
+            model.step(by: count)   // pauses first and stops at the clip's edges
+            return (CommandChip(symbol: count > 0 ? "forward.frame.fill" : "backward.frame.fill",
+                                text: count > 0 ? "Next frame" : "Previous frame"), { model.step(by: -count) })
+        case .seek(let seconds):
+            model.seek(by: seconds)
+            return (CommandChip(symbol: seconds < 0 ? "gobackward" : "goforward", text: "\(Int(abs(seconds)))s"),
+                    { model.seek(by: -seconds) })
+        case .slower, .faster:
+            let speeds = SpeedControl.speeds
+            let i = speeds.firstIndex(where: { abs($0 - speed) < 0.01 }) ?? speeds.count - 1
+            let target = command == .slower ? speeds[max(0, i - 1)] : speeds[min(speeds.count - 1, i + 1)]
+            return setVoiceSpeed(target)
+        case .speed(let value):
+            return setVoiceSpeed(value)
+        }
+    }
+
+    private func setVoiceSpeed(_ target: Double) -> (chip: CommandChip, undo: () -> Void)? {
+        let before = speed
+        guard abs(target - before) > 0.01 else {
+            return (CommandChip(symbol: "speedometer", text: "Already \(SpeedControl.label(target))"), {})
+        }
+        speed = target
+        return (CommandChip(symbol: target < before ? "tortoise.fill" : "hare.fill", text: SpeedControl.label(target)),
+                { speed = before })
+    }
+
     private func loadCurrentClip() {
         framing = clip.framing
         showFrameChip = false
@@ -717,6 +797,7 @@ struct PlayerView: View {
         renaming = false
         showCover()
         model.load(clip, videos: env.videos)
+        env.tvCaption = clip.name
         prefetchNeighbours()
         env.perform { try env.library(ctx).markPlayed(clip) }
         showPanel()

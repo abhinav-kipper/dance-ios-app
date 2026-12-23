@@ -26,7 +26,10 @@ final class PlayerModel {
     private var scrubSeekInFlight = false
     private var pendingScrubTime: Double?
 
-    private var playbackRate: Float { Float(speed) }
+    /// Playing backwards (voice "reverse"), at the current speed.
+    private(set) var isReversing = false
+
+    private var playbackRate: Float { Float(isReversing ? -speed : speed) }
 
     private var range: ClosedRange<Double> = 0...1
     private var timeObserver: Any?
@@ -35,6 +38,9 @@ final class PlayerModel {
 
     init() {
         player.automaticallyWaitsToMinimizeStalling = false   // local files: start immediately
+        // Screen Mirroring shows our own TV scene (exact slow motion and frame steps) instead of handing the
+        // video to the TV as plain AirPlay.
+        player.usesExternalPlaybackWhileExternalScreenIsActive = false
         timeObserver = player.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 30), queue: .main) { [weak self] time in
             let seconds = time.seconds
             MainActor.assumeIsolated { self?.tick(seconds) }
@@ -45,11 +51,8 @@ final class PlayerModel {
         cancelRest()
         // Here, not in init: SwiftUI may build throwaway @State initial values on parent re-renders.
         // Both calls can block, so they stay off the main thread and tap-to-play stays instant.
-        Task.detached(priority: .userInitiated) {
-            let session = AVAudioSession.sharedInstance()
-            try? session.setCategory(.playback, mode: .moviePlayback)
-            try? session.setActive(true)
-        }
+        let listening = AudioSession.listening
+        Task.detached(priority: .userInitiated) { AudioSession.apply(listening: listening) }
         guard let recording = clip.recording else {
             missingFile = true
             return
@@ -71,6 +74,8 @@ final class PlayerModel {
         let playerItem = AVPlayerItem(asset: asset)
         playerItem.audioTimePitchAlgorithm = .timeDomain   // slowed audio keeps its pitch
         playerItem.forwardPlaybackEndTime = CMTime(seconds: range.upperBound, preferredTimescale: 600)
+        playerItem.reversePlaybackEndTime = CMTime(seconds: range.lowerBound, preferredTimescale: 600)
+        isReversing = false
         if let endObserver { NotificationCenter.default.removeObserver(endObserver) }
         endObserver = NotificationCenter.default.addObserver(
             forName: AVPlayerItem.didPlayToEndTimeNotification, object: playerItem, queue: .main
@@ -86,6 +91,7 @@ final class PlayerModel {
 
     func play() {
         cancelRest()
+        isReversing = false
         isPlaying = true
         if progress >= 0.999 {
             seekToStart(thenPlay: true)
@@ -98,6 +104,60 @@ final class PlayerModel {
         cancelRest()
         player.pause()
         isPlaying = false
+    }
+
+    /// Jumps `seconds` (negative = back) inside the clip, keeping play/pause as it was. Used by voice commands.
+    func seek(by seconds: Double) {
+        cancelRest()
+        let now = player.currentTime().seconds
+        guard now.isFinite else { return }
+        let target = StepJump.target(current: now, range: range, by: seconds)
+        currentTime = target
+        let length = range.upperBound - range.lowerBound
+        if length > 0 { progress = min(1, max(0, (target - range.lowerBound) / length)) }
+        let time = CMTime(seconds: target, preferredTimescale: 600)
+        player.seek(to: time, toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] finished in
+            guard finished else { return }
+            Task { @MainActor in
+                guard let self, self.isPlaying else { return }
+                self.player.playImmediately(atRate: self.playbackRate)
+            }
+        }
+    }
+
+    /// Plays backwards at the current speed. From the clip's start it begins at the end. Returns false when this
+    /// video can't play backwards at that speed.
+    @discardableResult
+    func playReverse() -> Bool {
+        guard let item = player.currentItem, speed >= 1 ? item.canPlayReverse : item.canPlaySlowReverse else { return false }
+        cancelRest()
+        isReversing = true
+        isPlaying = true
+        if currentTime <= range.lowerBound + 0.05 {
+            seekToEnd(thenReverse: true)
+        } else {
+            player.playImmediately(atRate: playbackRate)
+        }
+        return true
+    }
+
+    private func seekToEnd(thenReverse: Bool) {
+        let end = CMTime(seconds: range.upperBound, preferredTimescale: 600)
+        player.seek(to: end, toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] finished in
+            guard finished else { return }
+            Task { @MainActor in
+                guard let self, thenReverse, self.isReversing, self.isPlaying else { return }
+                self.player.playImmediately(atRate: self.playbackRate)
+            }
+        }
+    }
+
+    /// Back to the clip's start, playing.
+    func restart() {
+        cancelRest()
+        isReversing = false
+        isPlaying = true
+        seekToStart(thenPlay: true)
     }
 
     var frameIndex: Int { Int((currentTime * frameRate).rounded()) }
@@ -207,6 +267,17 @@ final class PlayerModel {
     // MARK: Private
 
     private func reachedEnd() {
+        if isReversing {
+            // Backwards past the clip's start: loop round to its end, or stop there.
+            if loop.loopEnabled {
+                seekToEnd(thenReverse: true)
+            } else {
+                player.pause()
+                isPlaying = false
+                isReversing = false
+            }
+            return
+        }
         switch loop.actionAtEnd() {
         case .restart:
             seekToStart(thenPlay: true)

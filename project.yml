@@ -39,6 +39,15 @@ targets:
         UIUserInterfaceStyle: Dark
         NSPhotoLibraryUsageDescription: "Repaso imports your class videos so you can cut and practice clips, and removes them from Photos after import when you ask."
         ITSAppUsesNonExemptEncryption: false
+        NSMicrophoneUsageDescription: "Repaso listens for short commands like \"stop\" and \"back\" while you practise. Audio stays on your iPhone."
+        NSSpeechRecognitionUsageDescription: "Repaso recognises your practice commands on this iPhone. Nothing is sent anywhere."
+        # A second scene shows only the video on a mirrored TV (the phone keeps the controls).
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: true
+          UISceneConfigurations:
+            UIWindowSceneSessionRoleExternalDisplayNonInteractive:
+              - UISceneConfigurationName: TV
+                UISceneDelegateClassName: $(PRODUCT_MODULE_NAME).TVSceneDelegate
         # The Share extension opens repaso://inbox once a shared video is in the App Group inbox.
         CFBundleURLTypes:
           - CFBundleURLName: com.amudgal.repaso
