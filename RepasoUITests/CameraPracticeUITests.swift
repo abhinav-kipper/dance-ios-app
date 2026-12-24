@@ -72,6 +72,19 @@ final class CameraPracticeUITests: XCTestCase {
         XCTAssertEqual(teacher.label, "Play")
         say("mic off", in: field)
 
+        // Share side by side: the video is made, then the system share sheet opens over it
+        hittable(app.buttons.matching(identifier: "Share take")).tap()
+        let sideBySide = app.buttons["Side by side with the class"]
+        XCTAssertTrue(sideBySide.waitForExistence(timeout: 3))
+        sideBySide.tap()
+        let shareSheet = app.otherElements["ActivityListView"]
+        XCTAssertTrue(shareSheet.waitForExistence(timeout: 30), "the side-by-side video is made, then shared")
+        let closeShare = app.buttons["header.closeButton"]
+        wait(for: [expectation(for: NSPredicate(format: "isHittable == true"), evaluatedWith: closeShare)], timeout: 5)
+        closeShare.tap()
+        XCTAssertTrue(shareSheet.waitForNonExistence(timeout: 5), "closing the share sheet goes back to Compare")
+        XCTAssertTrue(app.buttons["Delete take"].waitForExistence(timeout: 3))
+
         // Deleting the only take closes Compare
         app.buttons["Delete take"].tap()
         let confirm = app.buttons["Delete"]

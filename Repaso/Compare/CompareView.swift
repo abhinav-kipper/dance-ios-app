@@ -12,6 +12,8 @@ struct CompareView: View {
     @Environment(AppEnvironment.self) private var env
     @Environment(\.modelContext) private var ctx
     @State private var confirmingDelete = false
+    @State private var choosingShare = false
+    @State private var sharing: TakeShareSheet.Kind?
 
     var body: some View {
         VStack(spacing: 10) {
@@ -47,6 +49,15 @@ struct CompareView: View {
         } message: {
             Text("The recording is removed from your iPhone.")
         }
+        .confirmationDialog("Share this take", isPresented: $choosingShare, titleVisibility: .visible) {
+            Button("Side by side with the class") { sharing = .sideBySide }
+                .disabled(model.missingTeacher)
+            Button("Just my take") { sharing = .takeOnly }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Side by side shows the class on the left and you on the right, mirrored as set here.")
+        }
+        .sheet(item: $sharing) { TakeShareSheet(kind: $0, model: model) }
     }
 
     // MARK: Top
@@ -253,6 +264,17 @@ struct CompareView: View {
                     .foregroundStyle(Theme.textPrimary)
                     .accessibilityAddTraits(.isHeader)
                 Spacer()
+                Button {
+                    model.pause()
+                    choosingShare = true
+                } label: {
+                    Image(systemName: "square.and.arrow.up")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(Theme.textPrimary)
+                        .frame(width: 44, height: 44)
+                }
+                .accessibilityLabel("Share take")
+                .disabled(model.missingTake)
                 Button { confirmingDelete = true } label: {
                     Image(systemName: "trash")
                         .font(.system(size: 16, weight: .semibold))

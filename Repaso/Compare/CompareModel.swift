@@ -89,11 +89,15 @@ final class CompareModel: Identifiable {
         load()
     }
 
+    /// The files behind the two players (also what Share works from).
+    var takeURL: URL { takes.url(for: take.fileName) }
+    var teacherURL: URL? { clip.recording.map { videos.url(for: $0.fileName) } }
+
     private func loadItems(autoplay: Bool) async {
         isReady = false
-        let takeURL = takes.url(for: take.fileName)
+        let takeURL = takeURL
         missingTake = !FileManager.default.fileExists(atPath: takeURL.path)
-        let teacherURL = clip.recording.map { videos.url(for: $0.fileName) }
+        let teacherURL = teacherURL
         missingTeacher = teacherURL.map { !FileManager.default.fileExists(atPath: $0.path) } ?? true
         guard !missingTake else {
             takePlayer.replaceCurrentItem(with: nil)
