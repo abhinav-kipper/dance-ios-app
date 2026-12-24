@@ -24,7 +24,7 @@ Builds on: A–I, and practice mode (voice + TV, `2026-12-23-repaso-practice-mod
 **Success means:**
 1. From a clip: tap **Practice with camera**, get in place watching the TV, and record a take that is automatically in sync with the teacher's clip. No manual alignment.
 2. Compare a take side by side or overlaid. Both videos play, slow down, step frames and loop together, by touch and by voice.
-3. Phase 2: the hologram shows where each dancer stands, and turns green when you're both in place.
+3. Phase 2: the hologram shows where each dancer stands on the camera, so you can stand in their place.
 4. Nothing in the existing library changes or is lost when takes are added.
 
 ## 2. Phases
@@ -155,18 +155,36 @@ The live camera reaches the TV through `AVCaptureVideoPreviewLayer`. One capture
 
 It's spoken with `AVSpeechSynthesizer` (en-US, slightly faster than default) through the playback session. Voice listening is paused during the countdown, so the app doesn't hear itself counting.
 
-## 4. Phase 2 — Hologram (outline)
+## 4. Phase 2 — Hologram
 
-- **Reference:**
-  - Analysed once per clip, then cached.
-  - At the clip's start frame, `VNGeneratePersonSegmentationRequest` gives a mask of the dancers, and `VNDetectHumanBodyPoseRequest` gives up to two skeletons.
-  - Left-to-right order assigns leader and follower; the user can swap them.
-- **Hologram on the live view:** the mask's outline is drawn as a soft glow, cyan for the leader and rose for the follower. It's scaled so the couple's height matches their share of the frame in the teacher's clip, centred. A pinch on the phone adjusts its size and position, remembered per clip.
-- **In place:**
-  - Live body pose runs at about 10 fps on the camera frames.
-  - Each teacher dancer is matched to the nearest live body: centre within 8% of frame width, height within 15%.
-  - A matched outline turns green. When both are green, the status reads "You're in place". With **Auto-start**, the countdown starts after 1 s in place.
-- **Risk:** detection struggles when partners overlap (close embrace, hammerlock). The hologram is shown only at the start position, where couples are usually apart; the MVP test checks this with the owner's clips.
+**MVP detection result (2026-12-24):**
+- Vision was run on the owner's class video, at the first frame of four demo clips. It used person instance masks and body pose.
+- It's fast enough: about 20 ms a frame on a Mac once loaded.
+- Telling the two dancers apart automatically isn't reliable on festival footage. Only one clip of four came out right:
+  - one start merged the couple into one mask;
+  - one start missed the follower;
+  - one start took in a bystander with the follower.
+- Bystanders show up as extra people.
+
+**Owner's decision:** tap to pick.
+
+- **Picking (per clip):**
+  - The Hologram sheet shows the clip's first frame. Every person Vision finds (`VNGeneratePersonInstanceMaskRequest`) gets a thin outline.
+  - You tap the dancers to place: yours, and your partner's if you practise together. Each tap picks the person under your finger. A tap near a person counts too, since fingers miss. Tapping a picked dancer again unpicks them. Two at most.
+  - A merged mask gives one outline for both. Picked outlines are coloured left to right, cyan then rose.
+  - The picks are saved per clip with the frame time they came from. If the clip's start changes, they're picked again.
+  - If no one is found, the sheet says so.
+- **Hologram on the live view:**
+  - The picked outlines are drawn as a soft glow on the camera, on the phone and the TV, whenever the camera is on, recording included (owner decision in §1). They're fainter while recording.
+  - They're placed so each dancer's share of the frame height and position from centre match the class video. Pixel proportions are kept whatever the two videos' shapes.
+  - On the phone, a pinch resizes the hologram and a drag moves it, both remembered per clip. "Reset size and position" is in the sheet.
+  - Mirror flips the hologram with the camera, so it lines up with the mirrored teacher.
+  - The sheet's "Show on camera" switch (per clip) hides the hologram without losing the picks.
+- **Light version (owner, 2026-12-24):**
+  - No live detection on camera frames. You judge "in place" by eye: you stand in the outline.
+  - So no green outlines, no "You're in place" status, and no auto-start.
+  - This keeps the practice screen's load as it was. Vision runs once per clip, when you pick.
+  - Live in-place detection can be added on top later if it's missed. It would run full-body detection about 10 times a second, with each outline matched to a body whose centre is within 8% of frame width and height within 15%.
 
 ## 5. Phase 3 — Pose feedback (direction only)
 
@@ -193,7 +211,7 @@ It's spoken with `AVSpeechSynthesizer` (en-US, slightly faster than default) thr
   - `CountdownPlan` schedules.
   - `LibraryService` take operations, and the cascade on clip/recording delete with file cleanup.
   - **Opening the pre-`Take` store fixture.**
-  - Phase 2's matching maths, as pure functions.
+  - Phase 2's placement maths, store and outlining, as pure functions.
 - **UI:** the simulator has no camera, so `-fakeCamera` feeds a bundled test video as the camera.
   - Record a take with a 3 s countdown.
   - Compare opens.
