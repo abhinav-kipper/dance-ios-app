@@ -51,8 +51,8 @@ final class PlayerModel {
         cancelRest()
         // Here, not in init: SwiftUI may build throwaway @State initial values on parent re-renders.
         // Both calls can block, so they stay off the main thread and tap-to-play stays instant.
-        let listening = AudioSession.listening
-        Task.detached(priority: .userInitiated) { AudioSession.apply(listening: listening) }
+        let microphone = AudioSession.needsMicrophone
+        Task.detached(priority: .userInitiated) { AudioSession.apply(listening: microphone) }
         guard let recording = clip.recording else {
             missingFile = true
             return

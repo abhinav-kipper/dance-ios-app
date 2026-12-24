@@ -16,6 +16,12 @@ public enum VoiceCommand: Hashable, Sendable {
     case micOff, micOn
     /// Undo the last command.
     case undo
+    /// Camera practice: start a take (or another one, from Compare).
+    case record
+    /// Camera practice: open Compare on the newest take.
+    case compare
+    /// Compare: switch layout.
+    case layout(CompareLayout)
 
     /// Short name for the test strip and log.
     public var name: String {
@@ -34,6 +40,9 @@ public enum VoiceCommand: Hashable, Sendable {
         case .micOff: "micOff"
         case .micOn: "micOn"
         case .undo: "undo"
+        case .record: "record"
+        case .compare: "compare"
+        case .layout(let layout): "layout \(layout.rawValue)"
         }
     }
 
@@ -54,6 +63,8 @@ public enum VoiceVocabulary {
         (["go", "backwards"], .reverse), (["in", "reverse"], .reverse),
         (["mic", "off"], .micOff), (["mike", "off"], .micOff), (["microphone", "off"], .micOff), (["repaso", "off"], .micOff),
         (["mic", "on"], .micOn), (["mike", "on"], .micOn), (["microphone", "on"], .micOn), (["repaso", "on"], .micOn),
+        (["side", "by", "side"], .layout(.sideBySide)),
+        (["start", "recording"], .record),
         (["three", "quarter", "speed"], .speed(0.75)), (["three", "quarters", "speed"], .speed(0.75)),
         (["point", "seven", "five"], .speed(0.75)),
         (["from", "the", "top"], .again),
@@ -74,6 +85,9 @@ public enum VoiceVocabulary {
         (["rewind"], .seek(-5)), (["skip"], .seek(5)),
         (["undo"], .undo), (["oops"], .undo), (["cancel"], .undo),
         (["reverse"], .reverse), (["backwards"], .reverse), (["backward"], .reverse),
+        // Camera practice. Not "recording" alone: "stop recording" must only stop.
+        (["record"], .record), (["compare"], .compare),
+        (["overlay"], .layout(.overlay)), (["ghost"], .layout(.overlay)), (["split"], .layout(.sideBySide)),
     ]
 
     /// Words that start "<direction> <number> seconds".

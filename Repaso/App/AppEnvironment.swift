@@ -11,10 +11,19 @@ struct ToastState: Identifiable {
     var actionTitle = "Undo"
 }
 
+/// What the mirrored TV shows.
+enum TVMode {
+    case player
+    case camera(CameraPracticeModel)
+    case compare(CompareModel)
+}
+
 /// App-lifetime services shared through the SwiftUI environment.
 @Observable @MainActor
 final class AppEnvironment {
     let videos: VideoStore
+    /// Camera practice takes (Documents/Takes).
+    let takes: VideoStore
     let thumbnails: ThumbnailStore
     let importer = ImportCoordinator()
     let previews = PreviewCoordinator()
@@ -22,6 +31,10 @@ final class AppEnvironment {
     /// What a mirrored TV shows: the open Player's AVPlayer and a caption. Nil when no Player is open.
     var tvPlayer: AVPlayer?
     var tvCaption = ""
+    /// What the TV is laid out for: the Player's video, camera practice (teacher | you) or Compare.
+    var tvMode: TVMode = .player
+    /// A mirrored TV scene is connected (set by `TVSceneDelegate`).
+    var tvConnected = false
     /// For the TV scene, which SwiftUI's environment doesn't reach.
     nonisolated(unsafe) static weak var current: AppEnvironment?
     /// Set by a toast's Open button; Home navigates there.
@@ -35,6 +48,7 @@ final class AppEnvironment {
 
     init() throws {
         videos = try VideoStore.appDefault()
+        takes = try VideoStore.appTakes()
         thumbnails = try ThumbnailStore.appDefault(videos: videos)
         Self.current = self
     }
@@ -42,10 +56,11 @@ final class AppEnvironment {
     func library(_ ctx: ModelContext) -> LibraryService {
         let videos = videos
         let thumbnails = thumbnails
-        return LibraryService(context: ctx) { files, ids in
+        let takes = takes
+        return LibraryService(context: ctx, cleanup: { files, ids in
             files.forEach(videos.remove(fileName:))
             Task { await thumbnails.remove(ids: ids) }
-        }
+        }, takeCleanup: { names in names.forEach(takes.remove(fileName:)) })
     }
 
     /// Starts copying picked videos and opens the guide on them. From a folder screen, that folder is offered first.
@@ -95,7 +110,12 @@ final class AppEnvironment {
 
     func sweepOrphans(_ ctx: ModelContext) {
         let referenced = Set(((try? ctx.fetch(FetchDescriptor<Recording>())) ?? []).map(\.fileName))
+        let takeFiles = Set(((try? ctx.fetch(FetchDescriptor<Take>())) ?? []).map(\.fileName))
         let videos = videos
-        Task.detached(priority: .background) { videos.sweepOrphans(keeping: referenced) }
+        let takes = takes
+        Task.detached(priority: .background) {
+            videos.sweepOrphans(keeping: referenced)
+            takes.sweepOrphans(keeping: takeFiles)   // same 10-minute window: a take may be saving right now
+        }
     }
 }

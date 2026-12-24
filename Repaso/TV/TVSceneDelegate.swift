@@ -12,18 +12,20 @@ final class TVSceneDelegate: NSObject, UIWindowSceneDelegate {
             window.rootViewController = UIHostingController(rootView: TVRootView())
             window.isHidden = false
             self.window = window
+            AppEnvironment.current?.tvConnected = true
         }
     }
 
     func sceneDidDisconnect(_ scene: UIScene) {
         window = nil
+        MainActor.assumeIsolated { AppEnvironment.current?.tvConnected = false }
     }
 }
 
 private struct TVRootView: View {
     var body: some View {
         if let env = AppEnvironment.current {
-            TVPlayerView().environment(env)
+            TVRouterView().environment(env)
         } else {
             Color.black.ignoresSafeArea()
         }

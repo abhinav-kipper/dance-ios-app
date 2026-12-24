@@ -25,6 +25,8 @@ final class VoiceController {
     private(set) var commandCount = 0
     /// After "mic off": still listening, but only "mic on" is acted on (talking to your partner).
     private(set) var isAsleep = false
+    /// During the camera countdown: still listening, but nothing is acted on (the app would hear itself say "Go").
+    private(set) var isSuspended = false
     private(set) var falseCount = 0
     var chip: CommandChip?
     /// MVP test switches.
@@ -98,7 +100,8 @@ final class VoiceController {
         transcript = ""
         if state == .listening || state == .starting { state = .off }
         AudioSession.listening = false
-        Task.detached { AudioSession.apply(listening: false) }
+        let microphone = AudioSession.needsMicrophone   // the camera may still be recording sound
+        Task.detached { AudioSession.apply(listening: microphone) }
         log.end(commands: commandCount, falseTriggers: falseCount)
     }
 
@@ -110,6 +113,21 @@ final class VoiceController {
         falseCount += 1
         log.record(["event": "falseTrigger", "command": lastCommand?.name ?? ""])
         show(CommandChip(symbol: "arrow.uturn.backward", text: "Undone"))
+    }
+
+    /// Stops acting on what it hears, keeping the microphone (and the camera's recording) as it is.
+    func suspend() {
+        isSuspended = true
+        flushTask?.cancel()
+    }
+
+    /// Acts on commands again, starting from a clean transcript so nothing said while suspended fires late.
+    func resume() {
+        guard isSuspended else { return }
+        isSuspended = false
+        flushTask?.cancel()
+        parser.reset()
+        listener?.startNewTask()
     }
 
     /// UI tests: type a transcript as if spoken.
@@ -136,13 +154,18 @@ final class VoiceController {
         // A new task starts below, so a trailing word held back in case it grew ("back back back") won't get
         // another chance: act on it now.
         if !commands.isEmpty && !final { commands += parser.feed(text, at: at, final: true) }
-        if !commands.isEmpty { armAutoOff() }
+        let suspended = isSuspended
+        if !commands.isEmpty && !suspended { armAutoOff() }
         defer {
             // A fresh task after each command: the next "back" arrives in a clean transcript, never at a word
             // position the parser has already used.
             if !commands.isEmpty { listener?.startNewTask() }
         }
         for command in commands {
+            if suspended {
+                log.record(["event": "ignored", "command": command.name, "reason": "suspended"])
+                continue
+            }
             switch command {
             case .micOff, .micOn:
                 isAsleep = command == .micOff

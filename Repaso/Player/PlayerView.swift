@@ -19,6 +19,8 @@ struct PlayerView: View {
     @State private var librarySheet: LibrarySheet?
     @State private var showNotes = false
     @State private var cutting: CutRequest?
+    /// Practice with camera, while it's open (it takes over the TV and voice until it closes).
+    @State private var practicing: Clip?
     @State private var deleting: Clip?
     @State private var sharing: Clip?
     @State private var index: Int
@@ -128,6 +130,7 @@ struct PlayerView: View {
             env.voice.perform = { [self] command in runVoice(command) }
         }
         .onDisappear {
+            guard practicing == nil else { return }   // covered by camera practice, not closed
             UIApplication.shared.isIdleTimerDisabled = false
             idleTask?.cancel()
             coverTimeout?.cancel()
@@ -155,6 +158,7 @@ struct PlayerView: View {
         .sheet(item: $sharing) { ShareSheet(clip: $0) }
         .sheet(item: $librarySheet) { $0.content }
         .sheet(isPresented: $showNotes, onDismiss: wake) { NotebookSheet(clip: clip) }
+        .fullScreenCover(item: $practicing, onDismiss: endPractice) { CameraPracticeView(clip: $0) }
         .fullScreenCover(item: $cutting, onDismiss: { loadCurrentClip() }) {   // reload: the trim may have changed the range
             CutView(recording: $0.recording, focusClipID: $0.focusClipID)
         }
@@ -244,6 +248,7 @@ struct PlayerView: View {
             HStack(spacing: 8) {
                 notesButton
                 Spacer(minLength: 4)
+                cameraButton
                 favoriteButton(clip)
                 learnedButton(clip)
                 moreMenu
@@ -453,6 +458,35 @@ struct PlayerView: View {
     }
 
     // MARK: Clip buttons
+
+    /// Record yourself along with the clip, then compare.
+    private var cameraButton: some View {
+        Button {
+            model.pause()
+            idleTask?.cancel()
+            practicing = clip
+        } label: {
+            Image(systemName: "camera.fill")
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(Theme.textPrimary)
+                .frame(width: 44, height: 44)
+                .background(.white.opacity(0.15), in: Circle())
+        }
+        .buttonStyle(PressableButtonStyle())
+        .disabled(model.missingFile)
+        .accessibilityLabel("Practice with camera")
+    }
+
+    /// Back from camera practice: the Player gets the TV and voice commands again.
+    private func endPractice() {
+        env.tvMode = .player
+        env.tvPlayer = model.player
+        env.tvCaption = clip.name
+        env.voice.perform = { [self] command in runVoice(command) }
+        UIApplication.shared.isIdleTimerDisabled = true
+        model.speed = speed
+        wake()
+    }
 
     private func favoriteButton(_ clip: Clip) -> some View {
         Button {
@@ -751,6 +785,8 @@ struct PlayerView: View {
             return (CommandChip(symbol: "forward.frame", text: "Frame by frame"), { model.endHold() })
         case .micOff, .micOn, .undo:
             return nil                // handled by VoiceController
+        case .record, .compare, .layout:
+            return nil                // camera practice only
         case .pause:
             // Always acts, even if the app thinks it's already paused: a stalled player must still respond.
             model.pause()

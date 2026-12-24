@@ -1,0 +1,169 @@
+import XCTest
+
+/// Practice with camera: record along with a clip, then Compare. The camera is a bundled clip (`-fakeCamera`) and
+/// typed transcripts stand in for speech (`-fakeVoice`). Needs `seed.mov` in the app's Documents folder.
+@MainActor
+final class CameraPracticeUITests: XCTestCase {
+    private let app = XCUIApplication()
+
+    func testRecordAlongThenCompare() throws {
+        continueAfterFailure = false
+        try openCamera(countdown: 3, extra: ["-tvPreview"])   // screenshots show the TV layout in a corner
+
+        // Record: the countdown counts down, then REC shows while the take records
+        let record = app.buttons["Record"]
+        waitUntilReadyToRecord()
+        // One Mirror switch flips the teacher and you together (it's remembered, so start from on)
+        let mirror = app.buttons["Mirror"]
+        XCTAssertTrue(mirror.exists)
+        if !mirror.isSelected { mirror.tap() }
+        XCTAssertTrue(app.buttons["Mirror"].isSelected)
+        snap("40-camera-ready")
+        record.tap()
+        let countdown = app.descendants(matching: .any)["countdown"].firstMatch
+        XCTAssertTrue(countdown.waitForExistence(timeout: 3), "the countdown shows")
+        snap("41-camera-countdown")
+        let rec = app.descendants(matching: .any)["rec"].firstMatch
+        XCTAssertTrue(rec.waitForExistence(timeout: 8), "REC shows once the countdown reaches Go")
+        snap("42-camera-recording")
+        RunLoop.current.run(until: .now.addingTimeInterval(2.2))
+        app.buttons["Stop"].tap()
+
+        // Compare opens on the new take
+        XCTAssertTrue(app.staticTexts["Takes (1)"].waitForExistence(timeout: 15), "Compare opens with the take")
+        let take = app.descendants(matching: .any)["take"].firstMatch
+        let teacher = app.descendants(matching: .any)["teacher"].firstMatch
+        XCTAssertTrue(take.waitForExistence(timeout: 3))
+        XCTAssertTrue(teacher.exists)
+        waitFor(take, label: "Pause", "the take plays by itself")
+        snap("43-compare-side-by-side")
+
+        app.buttons["layout-overlay"].tap()
+        XCTAssertTrue(app.buttons["layout-overlay"].isSelected, "Overlay is chosen")
+        let mirrorYou = app.buttons["Mirror you"]
+        XCTAssertTrue(mirrorYou.isSelected, "the take opens mirrored, as it was seen")
+        XCTAssertTrue(app.buttons["Mirror teacher"].isSelected, "and so does the teacher: both sides match")
+        mirrorYou.tap()
+        XCTAssertFalse(app.buttons["Mirror you"].isSelected, "Mirror you turns off")
+        snap("44-compare-overlay")
+
+        // Voice drives both videos together
+        hittable(app.buttons.matching(identifier: "Start voice commands")).tap()   // covered screens have one too
+        let field = app.textFields["fake-voice"]
+        XCTAssertTrue(field.waitForExistence(timeout: 3), "listening shows the voice strip")
+        say("stop", in: field)
+        XCTAssertTrue(app.staticTexts["pause"].waitForExistence(timeout: 2), "“stop” pauses")
+        waitFor(take, label: "Play", "the take paused")
+        waitFor(teacher, label: "Play", "the teacher paused with it")
+
+        let takeBefore = take.value as? String
+        let teacherBefore = teacher.value as? String
+        say("next frame", in: field)
+        XCTAssertTrue(app.staticTexts["nextFrame"].waitForExistence(timeout: 2))
+        waitForChange(take, from: takeBefore, "next frame moves the take")
+        waitForChange(teacher, from: teacherBefore, "and the teacher with it")
+        let takeAfter = take.value as? String
+        let teacherAfter = teacher.value as? String
+        say("back", in: field)
+        XCTAssertTrue(app.staticTexts["previousFrame"].waitForExistence(timeout: 2))
+        waitForChange(take, from: takeAfter, "back steps the take back")
+        waitForChange(teacher, from: teacherAfter, "and the teacher with it")
+        XCTAssertEqual(take.label, "Play", "stepping keeps both paused")
+        XCTAssertEqual(teacher.label, "Play")
+        say("mic off", in: field)
+
+        // Deleting the only take closes Compare
+        app.buttons["Delete take"].tap()
+        let confirm = app.buttons["Delete"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 3))
+        confirm.tap()
+        XCTAssertTrue(app.buttons["Takes (0)"].waitForExistence(timeout: 5), "back to the camera with no takes")
+        waitUntilReadyToRecord()   // the camera is back on, ready for another take
+
+        app.buttons["Close camera"].tap()
+        XCTAssertTrue(app.buttons["Close player"].waitForExistence(timeout: 5), "back in the Player")
+    }
+
+    func testStopDuringCountdownKeepsNothing() throws {
+        continueAfterFailure = false
+        try openCamera(countdown: 5)
+        let record = app.buttons["Record"]
+        waitUntilReadyToRecord()
+        record.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["countdown"].firstMatch.waitForExistence(timeout: 3))
+        app.buttons["Stop"].tap()
+        XCTAssertTrue(app.buttons["Record"].waitForExistence(timeout: 3), "back to getting ready")
+        RunLoop.current.run(until: .now.addingTimeInterval(1))
+        XCTAssertFalse(app.descendants(matching: .any)["rec"].firstMatch.exists, "nothing was recorded")
+        XCTAssertFalse(app.descendants(matching: .any)["countdown"].firstMatch.exists, "the countdown is gone")
+        XCTAssertTrue(app.buttons["Takes (0)"].exists, "no take kept")
+        app.buttons["Close camera"].tap()
+        XCTAssertTrue(app.buttons["Close player"].waitForExistence(timeout: 5))
+    }
+
+    // MARK: Helpers
+
+    private func openCamera(countdown: Int, extra: [String] = []) throws {
+        app.launchArguments = ["-uiTesting", "-seedDemo", "-noLivePreviews", "-fakeCamera", "-fakeVoice",
+                               "-cameraCountdown", "\(countdown)"] + extra
+        app.launch()
+        let turns = button(beginningWith: "Turns")
+        guard turns.waitForExistence(timeout: 15) else {
+            throw XCTSkip("No seed.mov in the app container; DemoSeed did nothing.")
+        }
+        turns.tap()
+        let wrap = button(beginningWith: "Wrap and unwrap")
+        XCTAssertTrue(wrap.waitForExistence(timeout: 5))
+        wrap.tap()
+        XCTAssertTrue(app.buttons["Close player"].waitForExistence(timeout: 5))
+        app.descendants(matching: .any)["Video"].firstMatch.tap()
+        app.showPlayerControls()
+        let camera = app.buttons["Practice with camera"].firstMatch
+        XCTAssertTrue(camera.waitForExistence(timeout: 3))
+        camera.tap()
+        XCTAssertTrue(app.buttons["Close camera"].waitForExistence(timeout: 5), "camera practice opens")
+        XCTAssertTrue(app.descendants(matching: .any)["live-camera"].firstMatch.waitForExistence(timeout: 5))
+    }
+
+    /// The one a finger can reach: full-screen covers leave the screens under them in the accessibility tree.
+    private func hittable(_ query: XCUIElementQuery) -> XCUIElement {
+        query.allElementsBoundByIndex.last(where: { $0.isHittable }) ?? query.firstMatch
+    }
+
+    /// Record always answers a tap (it says what it's waiting for); the status line says when a take can start.
+    private func waitUntilReadyToRecord(timeout: TimeInterval = 10) {
+        let status = app.staticTexts["camera-status"]
+        let done = expectation(for: NSPredicate(format: "label BEGINSWITH 'Get in place ·'"), evaluatedWith: status)
+        wait(for: [done], timeout: timeout)
+    }
+
+    private func waitFor(_ element: XCUIElement, label: String, _ message: String, timeout: TimeInterval = 4) {
+        let done = expectation(for: NSPredicate(format: "label == %@", label), evaluatedWith: element)
+        let result = XCTWaiter.wait(for: [done], timeout: timeout)
+        XCTAssertEqual(result, .completed, "\(message) (label is \(element.label))")
+    }
+
+    private func waitForChange(_ element: XCUIElement, from old: String?, _ message: String, timeout: TimeInterval = 3) {
+        let done = expectation(for: NSPredicate(format: "value != %@", old ?? ""), evaluatedWith: element)
+        let result = XCTWaiter.wait(for: [done], timeout: timeout)
+        XCTAssertEqual(result, .completed, "\(message) (still \(old ?? "nil"))")
+    }
+
+    private func say(_ text: String, in field: XCUIElement) {
+        guard field.waitForExistence(timeout: 2) else { return }
+        let reachable = hittable(app.textFields.matching(identifier: "fake-voice"))   // covered screens keep theirs
+        reachable.tap()
+        reachable.typeText(text + "\n")
+    }
+
+    private func button(beginningWith prefix: String) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", prefix)).firstMatch
+    }
+
+    private func snap(_ name: String) {
+        let attachment = XCTAttachment(screenshot: app.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+}
