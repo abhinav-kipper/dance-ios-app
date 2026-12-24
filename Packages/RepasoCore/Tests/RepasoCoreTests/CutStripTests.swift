@@ -26,9 +26,6 @@ struct CutStripTests {
         #expect(CutStrip.time(forOffset: .nan, pointsPerSecond: 12, duration: 600) == 0)
     }
 
-    @Test func contentIsPaddedByOneScreen() {
-    }
-
     @Test func tilesStayAtLeastTargetWidth() {
         #expect(CutStrip.tileSpan(pointsPerSecond: 12) == 3)       // 2s is 24pt, 3s is 36pt
         #expect(CutStrip.tileSpan(pointsPerSecond: 20) == 2)
