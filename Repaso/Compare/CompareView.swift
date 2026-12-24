@@ -50,12 +50,15 @@ struct CompareView: View {
             Text("The recording is removed from your iPhone.")
         }
         .confirmationDialog("Share this take", isPresented: $choosingShare, titleVisibility: .visible) {
-            Button("Side by side with the class") { sharing = .sideBySide }
+            Button("Side by side for phones") { sharing = .forPhones }
+                .disabled(model.missingTeacher)
+            Button("Side by side, whole videos") { sharing = .wholeVideos }
                 .disabled(model.missingTeacher)
             Button("Just my take") { sharing = .takeOnly }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Side by side shows the class on the left and you on the right, mirrored as set here.")
+            Text("The class is on the left and you on the right, mirrored as set here. For phones fills an upright "
+                 + "screen and trims the sides of each video; whole videos keeps everything.")
         }
         .sheet(item: $sharing) { TakeShareSheet(kind: $0, model: model) }
     }

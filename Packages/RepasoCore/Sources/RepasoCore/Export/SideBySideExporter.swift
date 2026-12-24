@@ -1,13 +1,16 @@
 import AVFoundation
 
-/// Writes a take and its clip side by side to one .mp4: the teacher on the left, you on the right, each mirrored
-/// as chosen in Compare. The video runs as long as the take; the class video's sound plays with it (slowed for
-/// a slow take, as you heard it while recording), and the teacher holds their last frame if the take runs on.
+/// Writes a take and its clip side by side to one .mp4 in the chosen layout: the teacher on the left, you on the
+/// right, each mirrored as chosen in Compare. The video runs as long as the take; the class video's sound plays
+/// with it (slowed for a slow take, as you heard it while recording), and the teacher holds their last frame if the
+/// take runs on.
 public enum SideBySideExporter {
     public enum ExportError: Error { case noVideo, unavailable }
 
     public static func export(take: URL, teacher: URL, timeline: TakeTimeline, takeDuration: Double,
-                              mirrorTake: Bool, mirrorTeacher: Bool, to destination: URL,
+                              layout: SideBySideExport.Layout, mirrorTake: Bool, mirrorTeacher: Bool,
+                              teacherFraming: SideBySideExport.Framing = .auto, takeFraming: SideBySideExport.Framing = .auto,
+                              to destination: URL,
                               progress: @escaping @Sendable (Double) -> Void) async throws {
         try? FileManager.default.removeItem(at: destination)
         let takeAsset = AVURLAsset(url: take)
@@ -33,15 +36,18 @@ public enum SideBySideExporter {
             try place(segment, of: teacherAudio, in: sound, holdingUntil: nil)
         }
 
-        let (left, right) = SideBySideExport.halves()
         let (takeSize, takeTurn) = try await takeVideo.load(.naturalSize, .preferredTransform)
         let (teacherSize, teacherTurn) = try await teacherVideo.load(.naturalSize, .preferredTransform)
-        var youLayer = AVVideoCompositionLayerInstruction.Configuration(trackID: you.trackID)
-        youLayer.setTransform(SideBySideExport.placement(naturalSize: takeSize, preferredTransform: takeTurn, in: right,
-                                                         mirrored: mirrorTake), at: .zero)
-        var themLayer = AVVideoCompositionLayerInstruction.Configuration(trackID: them.trackID)
-        themLayer.setTransform(SideBySideExport.placement(naturalSize: teacherSize, preferredTransform: teacherTurn, in: left,
-                                                          mirrored: mirrorTeacher), at: .zero)
+        let frame = SideBySideExport.frame(
+            layout,
+            teacher: SideBySideExport.uprightSize(naturalSize: teacherSize, preferredTransform: teacherTurn),
+            take: SideBySideExport.uprightSize(naturalSize: takeSize, preferredTransform: takeTurn))
+        // Framing is for phones only: whole videos always show everything.
+        let phone = layout == .phone
+        let youLayer = layer(you.trackID, naturalSize: takeSize, turn: takeTurn, in: frame.take,
+                             mirrored: mirrorTake, fill: phone, framing: phone ? takeFraming : .auto)
+        let themLayer = layer(them.trackID, naturalSize: teacherSize, turn: teacherTurn, in: frame.teacher,
+                              mirrored: mirrorTeacher, fill: phone, framing: phone ? teacherFraming : .auto)
         let instruction = AVVideoCompositionInstruction(configuration: .init(
             backgroundColor: CGColor(gray: 0, alpha: 1),
             layerInstructions: [AVVideoCompositionLayerInstruction(configuration: youLayer),
@@ -49,7 +55,7 @@ public enum SideBySideExporter {
             timeRange: range(0, length)))
         let video = AVVideoComposition(configuration: .init(frameDuration: CMTime(value: 1, timescale: 30),
                                                             instructions: [instruction],
-                                                            renderSize: SideBySideExport.renderSize))
+                                                            renderSize: frame.size))
 
         guard let session = AVAssetExportSession(asset: composition, presetName: AVAssetExportPresetHighestQuality) else {
             throw ExportError.unavailable
@@ -71,6 +77,18 @@ public enum SideBySideExporter {
             try? FileManager.default.removeItem(at: destination)
             throw error
         }
+    }
+
+    /// One side: the track turned, placed and mirrored, cropped to its own half.
+    private static func layer(_ trackID: CMPersistentTrackID, naturalSize: CGSize, turn: CGAffineTransform, in rect: CGRect,
+                              mirrored: Bool, fill: Bool, framing: SideBySideExport.Framing)
+        -> AVVideoCompositionLayerInstruction.Configuration {
+        let placement = SideBySideExport.placement(naturalSize: naturalSize, preferredTransform: turn, in: rect,
+                                                   mirrored: mirrored, fill: fill, framing: framing)
+        var layer = AVVideoCompositionLayerInstruction.Configuration(trackID: trackID)
+        layer.setTransform(placement, at: .zero)
+        layer.setCropRectangle(SideBySideExport.crop(rect, placedBy: placement, naturalSize: naturalSize), at: .zero)
+        return layer
     }
 
     /// The clip's part of `track`, stretched to the take's time; with `holdingUntil`, its last frame then stays.

@@ -72,11 +72,25 @@ final class CameraPracticeUITests: XCTestCase {
         XCTAssertEqual(teacher.label, "Play")
         say("mic off", in: field)
 
-        // Share side by side: the video is made, then the system share sheet opens over it
+        // Share side by side for phones: the video is made, then the system share sheet opens over it
         hittable(app.buttons.matching(identifier: "Share take")).tap()
-        let sideBySide = app.buttons["Side by side with the class"]
+        let sideBySide = app.buttons["Side by side for phones"]
         XCTAssertTrue(sideBySide.waitForExistence(timeout: 3))
+        XCTAssertTrue(app.buttons["Side by side, whole videos"].exists)
         sideBySide.tap()
+        // Frame it first: a pinch zooms the class side, Reset undoes it, then Make video
+        let classSide = app.descendants(matching: .any)["Class framing"].firstMatch
+        XCTAssertTrue(classSide.waitForExistence(timeout: 5), "the framing preview shows")
+        let make = app.buttons["Make video"]
+        wait(for: [expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: make)], timeout: 5)
+        XCTAssertEqual(value(of: classSide), "Size 100%")
+        classSide.pinch(withScale: 1.5, velocity: 1)
+        XCTAssertNotEqual(value(of: classSide), "Size 100%", "a pinch zooms the class side")
+        snap("44-share-framing")
+        app.buttons["Reset"].tap()
+        XCTAssertEqual(value(of: classSide), "Size 100%", "Reset puts it back")
+        classSide.pinch(withScale: 1.3, velocity: 1)
+        make.tap()
         let shareSheet = app.otherElements["ActivityListView"]
         XCTAssertTrue(shareSheet.waitForExistence(timeout: 30), "the side-by-side video is made, then shared")
         let closeShare = app.buttons["header.closeButton"]
