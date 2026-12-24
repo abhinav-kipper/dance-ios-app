@@ -16,6 +16,37 @@ struct HelperTests {
         #expect(FolderOrder.moving(a, onto: a, in: [a, b]) == [a, b])
         #expect(FolderOrder.moving(UUID(), onto: a, in: [a, b]) == [a, b])
     }
+    /// Two columns, as on a folder screen.
+    private let places = [CGRect(x: 20, y: 426, width: 175, height: 219), CGRect(x: 207, y: 426, width: 175, height: 219),
+                          CGRect(x: 20, y: 657, width: 175, height: 219)]
+
+    /// A slow drag from the third place up into the first: one swap when the finger gets there, and it stays.
+    @Test func draggingOverAPlaceSwapsOnce() {
+        var order = [a, b, c]
+        var changes = 0
+        for y in stride(from: 763.0, through: 535, by: -4) {
+            let next = FolderOrder.moving(c, over: CGPoint(x: 107, y: y), places: places, in: order)
+            if next != order { changes += 1 }
+            order = next
+        }
+        #expect(order == [c, a, b])
+        #expect(changes == 1)
+    }
+    @Test func draggingOnThroughAndBackFollowsTheFinger() {
+        var order = [a, b, c]
+        order = FolderOrder.moving(c, over: CGPoint(x: 107, y: 535), places: places, in: order)
+        #expect(order == [c, a, b])
+        order = FolderOrder.moving(c, over: CGPoint(x: 290, y: 535), places: places, in: order)
+        #expect(order == [a, c, b])
+        order = FolderOrder.moving(c, over: CGPoint(x: 107, y: 763), places: places, in: order)
+        #expect(order == [a, b, c])
+    }
+    @Test func draggingBetweenPlacesOrToAnUnseenOneIsUnchanged() {
+        #expect(FolderOrder.moving(c, over: CGPoint(x: 201, y: 535), places: places, in: [a, b, c]) == [a, b, c])
+        let unseen = [CGRect.null, places[1], places[2]]   // the first card is scrolled off, so its place isn't known
+        #expect(FolderOrder.moving(c, over: CGPoint(x: 107, y: 535), places: unseen, in: [a, b, c]) == [a, b, c])
+        #expect(FolderOrder.moving(UUID(), over: CGPoint(x: 107, y: 535), places: places, in: [a, b, c]) == [a, b, c])
+    }
     @Test func photosPromptText() {
         #expect(PhotosCleanupText.prompt(count: 3) == "Delete 3 videos from Photos?")
         #expect(PhotosCleanupText.prompt(count: 1) == "Delete this video from Photos?")

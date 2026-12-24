@@ -23,6 +23,8 @@ final class ArrangeSession {
     /// Where the finger holds the card, from its top-left corner.
     private var grab: CGSize = .zero
     private var startOrder: [UUID] = []
+    /// Where each position sat when the card was picked up. The cards slide about during the drag; these don't.
+    private var places: [CGRect] = []
     @ObservationIgnored fileprivate var frames: [UUID: CGRect] = [:]
     @ObservationIgnored fileprivate var targets: [UUID: CGRect] = [:]
     /// Ticks once per reorder step, for a light haptic.
@@ -36,6 +38,7 @@ final class ArrangeSession {
         dragging = id
         startOrder = items
         order = items
+        places = items.map { frames[$0] ?? .null }
         location = point
         grab = CGSize(width: point.x - frame.minX, height: point.y - frame.minY)
     }
@@ -48,9 +51,8 @@ final class ArrangeSession {
             return
         }
         hoveredTarget = nil
-        guard let current = order,
-              let hit = current.first(where: { $0 != dragging && frames[$0]?.contains(point) == true }) else { return }
-        let next = FolderOrder.moving(dragging, onto: hit, in: current)
+        guard let current = order else { return }
+        let next = FolderOrder.moving(dragging, over: point, places: places, in: current)
         if next != current {
             order = next
             steps += 1

@@ -150,6 +150,14 @@ final class WalkthroughTests: XCTestCase {
         snap("11-arrange-reordered")
         let moved = NSPredicate { _, _ in wrap.frame.minY < whole.frame.minY || wrap.frame.minX < whole.frame.minX }
         wait(for: [expectation(for: moved, evaluatedWith: nil)], timeout: 3)
+        // Back and forth: each drop stays where it was let go, and none slides back
+        let movedBack = NSPredicate { _, _ in whole.frame.minX < wrap.frame.minX && abs(whole.frame.midY - wrap.frame.midY) < 20 }
+        for (index, expected) in [movedBack, moved, movedBack, moved].enumerated() {
+            wrap.press(forDuration: 0.6, thenDragTo: whole, withVelocity: .slow, thenHoldForDuration: 0.4)
+            wait(for: [expectation(for: expected, evaluatedWith: nil)], timeout: 3)
+            Thread.sleep(forTimeInterval: 0.6)   // past the settling animation, so a card sliding back is seen
+            XCTAssertTrue(expected.evaluate(with: nil), "drag \(index + 2) stays where it was dropped")
+        }
         app.buttons["Done arranging"].tap()
         app.buttons["Back to Home"].firstMatch.tap()
         turns.tap()
