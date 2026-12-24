@@ -10,6 +10,8 @@ struct LiveCameraView: View {
     let engine: CaptureEngine
     let angle: CGFloat
     var mirrored = true
+    /// The picked dancers' outlines, drawn on the picture before the mirror so they flip with it.
+    var hologram: HologramOverlay.Content?
 
     var body: some View {
         Group {
@@ -25,10 +27,17 @@ struct LiveCameraView: View {
                 }
             }
         }
-        .scaleEffect(x: mirrored ? -1 : 1, y: 1)
         .accessibilityElement()
         .accessibilityLabel("Live camera")
         .accessibilityIdentifier("live-camera")
+        .overlay {
+            if let hologram, hologram.hologram.showOnCamera {
+                // The fake camera's movie is shown as it is; live frames are turned by `angle`.
+                HologramOverlay(content: hologram, levelAspect: engine.levelAspect,
+                                turnDegrees: engine.liveFeed == nil ? 0 : Double(angle - engine.captureAngle))
+            }
+        }
+        .scaleEffect(x: mirrored ? -1 : 1, y: 1)
     }
 }
 

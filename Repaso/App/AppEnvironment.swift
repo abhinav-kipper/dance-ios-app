@@ -24,6 +24,8 @@ final class AppEnvironment {
     let videos: VideoStore
     /// Camera practice takes (Documents/Takes).
     let takes: VideoStore
+    /// The dancers picked for each clip's hologram (Application Support/Holograms).
+    let holograms = HologramStore.appDefault()
     let thumbnails: ThumbnailStore
     let importer = ImportCoordinator()
     let previews = PreviewCoordinator()
@@ -111,11 +113,14 @@ final class AppEnvironment {
     func sweepOrphans(_ ctx: ModelContext) {
         let referenced = Set(((try? ctx.fetch(FetchDescriptor<Recording>())) ?? []).map(\.fileName))
         let takeFiles = Set(((try? ctx.fetch(FetchDescriptor<Take>())) ?? []).map(\.fileName))
+        let clipIDs = Set(((try? ctx.fetch(FetchDescriptor<Clip>())) ?? []).map(\.id))
         let videos = videos
         let takes = takes
+        let holograms = holograms
         Task.detached(priority: .background) {
             videos.sweepOrphans(keeping: referenced)
             takes.sweepOrphans(keeping: takeFiles)   // same 10-minute window: a take may be saving right now
+            holograms.sweep(keeping: clipIDs)
         }
     }
 }

@@ -40,6 +40,7 @@ private struct CameraPracticeContent: View {
     @Bindable var model: CameraPracticeModel
     let close: () -> Void
     @Environment(AppEnvironment.self) private var env
+    @State private var pickingHologram = false
 
     var body: some View {
         VStack(spacing: 10) {
@@ -58,6 +59,12 @@ private struct CameraPracticeContent: View {
         }
         .animation(.easeOut(duration: 0.25), value: env.voice.chip)
         .overlay(alignment: .top) { TVPreviewInset().padding(.top, 64) }
+        .sheet(isPresented: $pickingHologram) {
+            if let url = model.teacherURL {
+                HologramSheet(clip: model.clip, teacherURL: url, existing: model.hologram,
+                              onDone: { model.saveHologram($0) }, onReset: { model.resetHologramAdjustment() })
+            }
+        }
         .fullScreenCover(item: Binding(get: { model.compare }, set: { if $0 == nil { model.closeCompare() } })) { compare in
             CompareView(model: compare, onClose: { model.closeCompare() }, onAgain: { model.closeCompare(thenRecord: true) },
                         onDelete: { model.delete($0) })
@@ -102,8 +109,14 @@ private struct CameraPracticeContent: View {
                 .accessibilityElement()
                 .accessibilityLabel("Teacher's clip")
         } you: {
-            LiveCameraView(engine: model.engine, angle: model.engine.previewAngle, mirrored: model.mirror)
+            LiveCameraView(engine: model.engine, angle: model.engine.previewAngle, mirrored: model.mirror,
+                           hologram: model.hologram.map {
+                               HologramOverlay.Content(hologram: $0, recording: model.isRecording) { scale, offset, ended in
+                                   model.adjustHologram(scale: scale, offset: offset, ended: ended)
+                               }
+                           })
                 .overlay(alignment: .topTrailing) { recChip(scale: 1).padding(8) }
+                .overlay(alignment: .topLeading) { hologramButton.padding(8) }
         }
         .overlay { countdown(size: 120) }
         .overlay {
@@ -112,6 +125,25 @@ private struct CameraPracticeContent: View {
         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         .padding(.horizontal, 12)
         .frame(maxHeight: .infinity)
+    }
+
+    // MARK: Hologram
+
+    private var hologramShown: Bool { model.hologram?.showOnCamera == true }
+
+    private var hologramButton: some View {
+        Button { pickingHologram = true } label: {
+            Image(systemName: "figure.2")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(hologramShown ? Theme.onAccent : .white)
+                .frame(width: 40, height: 40)
+                .background(hologramShown ? Theme.accent : .black.opacity(0.45), in: Circle())
+        }
+        .buttonStyle(PressableButtonStyle())
+        .disabled(model.isBusy || model.teacherURL == nil)
+        .accessibilityLabel("Hologram")
+        .accessibilityHint("Pick the teacher's dancers to stand in on the camera")
+        .accessibilityAddTraits(hologramShown ? .isSelected : [])
     }
 
     @ViewBuilder

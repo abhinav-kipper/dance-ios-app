@@ -39,6 +39,8 @@ final class CameraPracticeModel {
     private(set) var notice: String?
     /// Compare, while it's open.
     private(set) var compare: CompareModel?
+    /// The dancers picked for this clip's hologram, if any (they're picked again if the clip's start moves).
+    private(set) var hologram: Hologram?
     var countdownSeconds: Int {
         didSet { UserDefaults.standard.set(countdownSeconds, forKey: Self.countdownKey) }
     }
@@ -127,6 +129,7 @@ final class CameraPracticeModel {
         airPlayVideoActive = env.tvPlayer?.isExternalPlaybackActive == true && !env.tvConnected
         env.tvMode = .camera(self)
         env.voice.perform = { [weak self] command in self?.runVoice(command) }
+        reloadHologram()
         teacherTask = Task { await loadTeacher() }
         cameraTask = Task { await startCamera() }
     }
@@ -222,6 +225,42 @@ final class CameraPracticeModel {
         env.tvMode = .player
         if let backgroundObserver { NotificationCenter.default.removeObserver(backgroundObserver) }
         backgroundObserver = nil
+    }
+
+    // MARK: Hologram
+
+    var teacherURL: URL? { clip.recording.map { env.videos.url(for: $0.fileName) } }
+
+    func reloadHologram() {
+        hologram = env.holograms.load(clipID: clip.id, start: clip.start)
+    }
+
+    /// From the Hologram sheet: the new picks, or nil for none.
+    func saveHologram(_ new: Hologram?) {
+        if let new {
+            do {
+                try env.holograms.save(new, clipID: clip.id)
+            } catch {
+                Self.log.error("couldn't save the hologram: \(error.localizedDescription)")
+                show("Couldn't save the hologram")
+            }
+        } else {
+            env.holograms.remove(clipID: clip.id)
+        }
+        reloadHologram()
+    }
+
+    /// Your pinch and drag on the phone: shown at once, saved when the gesture ends.
+    func adjustHologram(scale: Double, offset: CGPoint, ended: Bool) {
+        guard var hologram else { return }
+        hologram.scale = scale
+        hologram.offset = offset
+        self.hologram = hologram
+        if ended { try? env.holograms.save(hologram, clipID: clip.id) }
+    }
+
+    func resetHologramAdjustment() {
+        adjustHologram(scale: 1, offset: .zero, ended: true)
     }
 
     // MARK: Recording

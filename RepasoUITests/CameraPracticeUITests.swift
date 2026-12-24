@@ -97,6 +97,86 @@ final class CameraPracticeUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Close player"].waitForExistence(timeout: 5), "back in the Player")
     }
 
+    /// Hologram: pick the teacher's dancers on the clip's first frame; their outlines show on the camera.
+    /// `-fakePeople` stands in for Vision with two dancers, Dancer 1 on the left.
+    func testPickDancersShowsHologram() throws {
+        continueAfterFailure = false
+        try openCamera(countdown: 3, extra: ["-fakePeople"])
+        waitUntilReadyToRecord()
+        let hologram = app.descendants(matching: .any)["hologram"].firstMatch
+        XCTAssertFalse(hologram.exists, "no hologram until dancers are picked")
+
+        app.buttons["Hologram"].tap()
+        let first = app.buttons["Dancer 1"]
+        let second = app.buttons["Dancer 2"]
+        XCTAssertTrue(first.waitForExistence(timeout: 10), "the dancers are found")
+        XCTAssertTrue(second.exists)
+        XCTAssertFalse(first.isSelected)
+        XCTAssertFalse(second.isSelected)
+        first.tap()
+        XCTAssertTrue(first.isSelected)
+        snap("50-hologram-pick")
+        app.buttons["Done"].tap()
+        XCTAssertTrue(hologram.waitForExistence(timeout: 3), "the picked dancer shows on the camera")
+        XCTAssertEqual(hologram.label, "Hologram, 1 dancer")
+        snap("51-hologram-camera")
+
+        app.buttons["Hologram"].tap()
+        XCTAssertTrue(first.waitForExistence(timeout: 10))
+        XCTAssertTrue(first.isSelected, "the pick is remembered")
+        second.tap()
+        app.buttons["Done"].tap()
+        waitFor(hologram, label: "Hologram, 2 dancers", "both dancers show")
+
+        app.buttons["Hologram"].tap()
+        let show = app.switches["Show on camera"]
+        XCTAssertTrue(show.waitForExistence(timeout: 10))
+        XCTAssertEqual(show.value as? String, "1")
+        show.switches.firstMatch.tap()
+        XCTAssertEqual(show.value as? String, "0")
+        app.buttons["Done"].tap()
+        XCTAssertTrue(hologram.waitForNonExistence(timeout: 3), "hidden on the camera, picks kept")
+        app.buttons["Close camera"].tap()
+        XCTAssertTrue(app.buttons["Close player"].waitForExistence(timeout: 5))
+    }
+
+    /// Fitting the hologram on the phone: a drag moves it the way your finger goes (mirrored or not), a pinch grows
+    /// it, and the sheet's Reset puts it back.
+    func testPinchAndDragFitTheHologram() throws {
+        continueAfterFailure = false
+        try openCamera(countdown: 3, extra: ["-fakePeople"])
+        waitUntilReadyToRecord()
+        app.buttons["Hologram"].tap()
+        let first = app.buttons["Dancer 1"]
+        XCTAssertTrue(first.waitForExistence(timeout: 10))
+        first.tap()
+        app.buttons["Done"].tap()
+        let hologram = app.descendants(matching: .any)["hologram"].firstMatch
+        XCTAssertTrue(hologram.waitForExistence(timeout: 3))
+        XCTAssertFalse(value(of: hologram).contains("resized"))
+        let before = hologram.frame
+
+        let centre = hologram.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        centre.press(forDuration: 0.05, thenDragTo: centre.withOffset(CGVector(dx: 50, dy: 0)))
+        let moved = expectation(for: NSPredicate(format: "value CONTAINS 'resized'"), evaluatedWith: hologram)
+        wait(for: [moved], timeout: 3)
+        XCTAssertGreaterThan(hologram.frame.midX, before.midX + 25, "the outline follows the finger to the right")
+        let widthBefore = hologram.frame.width
+        hologram.pinch(withScale: 1.6, velocity: 1)
+        XCTAssertGreaterThan(hologram.frame.width, widthBefore * 1.2, "a pinch grows it")
+        snap("52-hologram-fitted")
+
+        app.buttons["Hologram"].tap()
+        let reset = app.buttons["Reset size and position"]
+        XCTAssertTrue(reset.waitForExistence(timeout: 10))
+        reset.tap()
+        app.buttons["Done"].tap()
+        let back = expectation(for: NSPredicate(format: "NOT (value CONTAINS 'resized')"), evaluatedWith: hologram)
+        wait(for: [back], timeout: 3)
+        XCTAssertEqual(hologram.frame.midX, before.midX, accuracy: 2, "back where it started")
+        XCTAssertEqual(hologram.frame.width, before.width, accuracy: 2)
+    }
+
     func testStopDuringCountdownKeepsNothing() throws {
         continueAfterFailure = false
         try openCamera(countdown: 5)
@@ -171,6 +251,10 @@ final class CameraPracticeUITests: XCTestCase {
 
     private func button(beginningWith prefix: String) -> XCUIElement {
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", prefix)).firstMatch
+    }
+
+    private func value(of element: XCUIElement) -> String {
+        element.value as? String ?? ""
     }
 
     private func snap(_ name: String) {

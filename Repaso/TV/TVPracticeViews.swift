@@ -27,7 +27,8 @@ struct TVCameraView: View {
                     .scaleEffect(x: model.mirror ? -1 : 1, y: 1)
                     .overlay(alignment: .topLeading) { TVTag(text: "Teacher") }
             } you: {
-                LiveCameraView(engine: model.engine, angle: model.engine.captureAngle, mirrored: model.mirror)
+                LiveCameraView(engine: model.engine, angle: model.engine.captureAngle, mirrored: model.mirror,
+                               hologram: model.hologram.map { HologramOverlay.Content(hologram: $0, recording: model.isRecording) })
                     .overlay(alignment: .topLeading) { TVTag(text: "You") }
                     .overlay(alignment: .topTrailing) {
                         if case .recording(let elapsed) = model.phase {

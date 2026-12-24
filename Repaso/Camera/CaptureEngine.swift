@@ -60,6 +60,14 @@ final class CaptureEngine: CaptureRecording {
         isFake = fake
     }
 
+    /// The camera picture's width / height once turned level (as the TV shows it). The session runs at 1920×1080
+    /// as the sensor sees it; the fake camera is its movie's shape, shown unturned.
+    var levelAspect: Double {
+        if isFake { return fakeAspect }
+        return Int(captureAngle.rounded()).isMultiple(of: 180) ? 16.0 / 9.0 : 9.0 / 16.0
+    }
+    private var fakeAspect = 16.0 / 9.0
+
     // MARK: Session
 
     func start(position: AVCaptureDevice.Position) async throws {
@@ -164,6 +172,12 @@ final class CaptureEngine: CaptureRecording {
         player.play()
         fakeFrames = player
         isRunning = true
+        Task {
+            guard let track = try? await AVURLAsset(url: url).loadTracks(withMediaType: .video).first,
+                  let (size, turn) = try? await track.load(.naturalSize, .preferredTransform) else { return }
+            let shown = CGRect(origin: .zero, size: size).applying(turn)
+            if shown.height > 0 { fakeAspect = shown.width / shown.height }
+        }
     }
 
     /// "Records" by copying as many seconds of the bundled video as have passed since time 0.
