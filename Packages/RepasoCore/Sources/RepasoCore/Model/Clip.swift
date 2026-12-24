@@ -27,6 +27,8 @@ public final class Clip {
     public var folderOrder: Int?
     /// Extra folders it also shows in.
     @Relationship(deleteRule: .nullify, inverse: \Folder.linkedClips) public var linkedFolders: [Folder] = []
+    /// Camera practice recordings of this clip; they go with it.
+    @Relationship(deleteRule: .cascade, inverse: \Take.clip) public var takes: [Take] = []
 
     public init(name: String, start: Double, end: Double, sortIndex: Int, recording: Recording, addedAt: Date = .now) {
         self.id = UUID()
@@ -39,6 +41,8 @@ public final class Clip {
     }
 
     public var length: Double { end - start }
+
+    public var takesNewestFirst: [Take] { takes.sorted { $0.createdAt > $1.createdAt } }
 
     /// True when the clip is the full video (the one kept at the guide's "Keep it").
     public var coversWholeRecording: Bool {

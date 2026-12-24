@@ -8,6 +8,8 @@ public enum FolderDeleteMode: Sendable { case deleteContents, moveContentsUp }
 @MainActor
 public struct LibraryService {
     public typealias FileCleanup = @MainActor (_ fileNames: [String], _ thumbnailIDs: [UUID]) -> Void
+    /// Deletes take videos (in their own store) once the takes are gone.
+    public typealias TakeCleanup = @MainActor (_ fileNames: [String]) -> Void
     /// Notes are a notebook page, not a caption: room for counts, hand placement, how it should feel.
     public static let noteLimit = 1000
     public static let defaultFolderName = "New folder"
@@ -15,11 +17,13 @@ public struct LibraryService {
 
     public let context: ModelContext
     private let cleanup: FileCleanup?
+    private let takeCleanup: TakeCleanup?
     private let log = Logger(subsystem: "com.amudgal.repaso", category: "library")
 
-    public init(context: ModelContext, cleanup: FileCleanup? = nil) {
+    public init(context: ModelContext, cleanup: FileCleanup? = nil, takeCleanup: TakeCleanup? = nil) {
         self.context = context
         self.cleanup = cleanup
+        self.takeCleanup = takeCleanup
     }
 
     // MARK: Folders
@@ -60,10 +64,12 @@ public struct LibraryService {
         case .deleteContents:
             var gone = Set<UUID>()
             var thumbs: [UUID] = []
-            collectAndDelete(folder, deletedClips: &gone, thumbs: &thumbs)
+            var takeFiles: [String] = []
+            collectAndDelete(folder, deletedClips: &gone, thumbs: &thumbs, takeFiles: &takeFiles)
             let files = dropEmptyRecordings(touchedBy: gone)
             try save()
             if !files.isEmpty || !thumbs.isEmpty { cleanup?(files, thumbs) }
+            removeTakeFiles(takeFiles)
         case .moveContentsUp:
             guard !folder.isOrphans else { throw LibraryError.invalidMoveTarget }
             let target = folder.parent
@@ -110,11 +116,15 @@ public struct LibraryService {
         return folder
     }
 
-    private func collectAndDelete(_ folder: Folder, deletedClips: inout Set<UUID>, thumbs: inout [UUID]) {
-        for child in folder.children { collectAndDelete(child, deletedClips: &deletedClips, thumbs: &thumbs) }
+    private func collectAndDelete(_ folder: Folder, deletedClips: inout Set<UUID>, thumbs: inout [UUID],
+                                  takeFiles: inout [String]) {
+        for child in folder.children {
+            collectAndDelete(child, deletedClips: &deletedClips, thumbs: &thumbs, takeFiles: &takeFiles)
+        }
         for clip in folder.clips {
             deletedClips.insert(clip.id)
             thumbs.append(clip.id)
+            takeFiles += clip.takes.map(\.fileName)
             context.delete(clip)
         }
         context.delete(folder)
@@ -283,10 +293,47 @@ public struct LibraryService {
     /// Deletes the clip; a filed recording left with no clips goes too, with its file.
     public func deleteClip(_ clip: Clip) throws {
         let id = clip.id
+        let takeFiles = clip.takes.map(\.fileName)
         let files = dropEmptyRecordings(touchedBy: [id])
         context.delete(clip)
         try save()
         cleanup?(files, [id])
+        removeTakeFiles(takeFiles)
+    }
+
+    // MARK: Takes (camera practice)
+
+    /// A new take of `clip`, newest of its takes. `mirrored` is how the camera screen showed both sides while it was
+    /// recorded; Compare opens the take the same way.
+    @discardableResult
+    public func addTake(to clip: Clip, fileName: String, duration: Double, recordedSpeed: Double,
+                        mirrored: Bool = true) throws -> Take {
+        let take = Take(fileName: fileName, duration: duration, recordedSpeed: recordedSpeed, clip: clip)
+        take.mirrorTake = mirrored
+        take.mirrorTeacher = mirrored
+        context.insert(take)
+        try save()
+        return take
+    }
+
+    /// Deletes the take; its video goes after the save.
+    public func deleteTake(_ take: Take) throws {
+        let file = take.fileName
+        take.clip?.takes.removeAll { $0.id == take.id }
+        context.delete(take)
+        try save()
+        removeTakeFiles([file])
+    }
+
+    /// Compare's mirror toggles, remembered per take.
+    public func setTakeMirrors(_ take: Take, take mirrorTake: Bool, teacher mirrorTeacher: Bool) throws {
+        take.mirrorTake = mirrorTake
+        take.mirrorTeacher = mirrorTeacher
+        try save()
+    }
+
+    private func removeTakeFiles(_ files: [String]) {
+        if !files.isEmpty { takeCleanup?(files) }
     }
 
     // MARK: Import guide
@@ -345,11 +392,13 @@ public struct LibraryService {
         guard let recording = clip.recording else { return }
         try checkOwnFiles(files, on: recording)
         let id = clip.id
+        let takeFiles = clip.takes.map(\.fileName)
         context.delete(clip)
         recording.clips.removeAll { $0.id == id }
         let removed = moveToOwnFiles(files, from: recording)
         try save()
         cleanup?(removed, [id])
+        removeTakeFiles(takeFiles)
     }
 
     /// Deletes a video still in the guide or Unsorted, with the clips made from it so far.
@@ -357,9 +406,11 @@ public struct LibraryService {
         guard recording.isPending else { throw LibraryError.notPending }
         let file = recording.fileName
         let thumbs = [recording.id] + recording.clips.map(\.id)
+        let takeFiles = recording.clips.flatMap { $0.takes.map(\.fileName) }
         context.delete(recording)
         try save()
         cleanup?([file], thumbs)
+        removeTakeFiles(takeFiles)
     }
 
     private func checkOwnFiles(_ files: [OwnFile], on recording: Recording) throws {

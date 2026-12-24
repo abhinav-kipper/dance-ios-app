@@ -12,8 +12,17 @@ public struct VideoStore: Sendable {
     }
 
     public static func appDefault() throws -> VideoStore {
+        try inDocuments("Videos")
+    }
+
+    /// Camera practice takes, in Documents/Takes.
+    public static func appTakes() throws -> VideoStore {
+        try inDocuments("Takes")
+    }
+
+    private static func inDocuments(_ folder: String) throws -> VideoStore {
         let docs = try FileManager.default.url(for: .documentDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
-        return VideoStore(directory: docs.appendingPathComponent("Videos", isDirectory: true))
+        return VideoStore(directory: docs.appendingPathComponent(folder, isDirectory: true))
     }
 
     public func url(for fileName: String) -> URL { directory.appendingPathComponent(fileName) }

@@ -5,7 +5,9 @@ public enum RepasoSchema {
     /// Unversioned on purpose: wrapping these in a `VersionedSchema` (tried 2026-12-23) made the app lose clip
     /// order saved in Arrange, for a reason not yet found. SwiftData still migrates simple additions (new optional
     /// or defaulted fields) on its own; add a `VersionedSchema` + migration plan with the first change that needs one.
-    public static let models: [any PersistentModel.Type] = [Folder.self, Recording.self, Clip.self]
+    /// `Take` (2026-12-24) was a purely additive change; `TakeTests.preTakeStoreOpens` proves a store made before it
+    /// still opens with everything intact.
+    public static let models: [any PersistentModel.Type] = [Folder.self, Recording.self, Clip.self, Take.self]
     /// A fresh file for the clips-only model; the old `default.store` is not migrated (see `removeLegacyStore`).
     static let storeName = "Repaso-v2.store"
 
