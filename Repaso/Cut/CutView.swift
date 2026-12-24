@@ -41,6 +41,7 @@ struct CutView: View {
                 let made = CutModel(recording: recording, videos: env.videos)
                 if let focusClipID, let clip = recording.clips.first(where: { $0.id == focusClipID }) {
                     made.selectedID = clip.id
+                    made.visibleSeconds = CutStrip.visible(fitting: clip.length, duration: recording.duration)
                     made.seek(clip.start)
                 }
                 model = made
@@ -71,7 +72,7 @@ struct CutView: View {
         VStack(spacing: 12) {
             video(model)
                 .frame(maxHeight: .infinity)
-            timeReadout(model)
+            TimeReadout(model: model)
             HStack(alignment: .top, spacing: 10) {
                 playButton(model)
                     .padding(.top, 10)   // centred on the strip, above its hint line
@@ -169,23 +170,6 @@ struct CutView: View {
 
     // MARK: Controls
 
-    /// Where the playhead is, centred over the strip like a video editor's timecode.
-    private func timeReadout(_ model: CutModel) -> some View {
-        HStack(spacing: 6) {
-            Text(TimeFormat.precise(model.time))
-                .foregroundStyle(Theme.textPrimary)
-            Text("/")
-                .foregroundStyle(Theme.textSecondary.opacity(0.6))
-            Text(TimeFormat.precise(model.duration))
-                .foregroundStyle(Theme.textSecondary)
-        }
-        .font(Theme.mono(13, weight: .semibold))
-        .monospacedDigit()
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(TimeFormat.precise(model.time)) of \(TimeFormat.precise(model.duration))")
-        .accessibilityAddTraits([.isStaticText, .updatesFrequently])
-    }
-
     /// Play / pause at the start of the strip it drives.
     private func playButton(_ model: CutModel) -> some View {
         Button { model.togglePlay() } label: {
@@ -258,5 +242,27 @@ struct CutView: View {
         model.pause()
         model.seek(range.lowerBound)
         onClipMarked?(range)
+    }
+}
+
+/// Where the playhead is, centred over the strip like a video editor's timecode. Its own view, so the time ticking
+/// redraws only this and not the whole cutter.
+private struct TimeReadout: View {
+    let model: CutModel
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Text(TimeFormat.precise(model.time))
+                .foregroundStyle(Theme.textPrimary)
+            Text("/")
+                .foregroundStyle(Theme.textSecondary.opacity(0.6))
+            Text(TimeFormat.precise(model.duration))
+                .foregroundStyle(Theme.textSecondary)
+        }
+        .font(Theme.mono(13, weight: .semibold))
+        .monospacedDigit()
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(TimeFormat.precise(model.time)) of \(TimeFormat.precise(model.duration))")
+        .accessibilityAddTraits([.isStaticText, .updatesFrequently])
     }
 }

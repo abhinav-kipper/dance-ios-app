@@ -27,6 +27,14 @@ Source: the owner's second batch of on-device feedback. Decisions marked *(Claud
 - Below the strip: the times at the left and right edges, and the hint "Scroll to move · pinch to zoom" (or "Drag the handles to trim" with a clip selected).
 - VoiceOver: the strip is adjustable (±1s).
 
+**As built, 2026-12-24 (smoother strip):**
+- The strip is a UIKit scroll view (`StripView`). SwiftUI's `onScrollPhaseChange` reports `.idle` in the middle of a drag whenever the strip redraws, which froze the video mid-drag and let playback pull against the finger.
+- One thing moves the time at any moment. Touching the strip pauses at once, and the video **stays paused where it's left** (it used to resume by itself); Play carries on from there, also while the strip still glides.
+- Opens at about 15s across (up to 30s when that shows both ends of the clip being trimmed), so a small move is a frame or two.
+- Handles sit just outside the clip, so their inner side is the exact cut and the playhead stays clear. An edge moves exactly as far as the finger, and touching a handle changes nothing.
+- While dragging, a frame may be off by at most half of what the finger covers during one seek (`CutStrip.seekTolerance`); the exact frame follows when the finger rests or lifts.
+- Every tile shows a picture at all times: the nearest decoded frame until its own is ready, from a quick overview of the whole video.
+
 ### 2.3 Bigger Cut video
 - The video takes **all remaining height** instead of a fixed 430pt.
 - The time readout, −5s / play / +5s go on **one compact row** (time on the left, 17pt mono); Mark start/end becomes 54pt tall; spacing tightened.
