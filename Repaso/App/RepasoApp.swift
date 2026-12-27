@@ -68,7 +68,10 @@ struct RepasoApp: App {
                 #if DEBUG
                 await DemoSeed.runIfRequested(container.mainContext, env: env)
                 #endif
-                if !uiTesting { env.sweepOrphans(container.mainContext) }   // keeps files under 10 min old
+                if !uiTesting {
+                    env.sweepOrphans(container.mainContext)   // keeps files under 10 min old
+                    if !VoiceController.isTesting { VoiceTestLog.removeAll() }   // earlier versions kept what they heard
+                }
                 ShareSheet.clearExports()
             }
             // Videos shared from Photos land in the App Group inbox; the extension opens repaso://inbox.

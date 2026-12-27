@@ -10,7 +10,8 @@ struct CommandChip: Identifiable, Equatable {
     let text: String
 }
 
-/// Voice commands for the Player: permissions, listening, parsing, the chip and the MVP test log.
+/// Voice commands for the Player: permissions, listening, parsing and the chip. What it hears is never kept, except in a
+/// voice test (`-voiceTest`).
 @Observable @MainActor
 final class VoiceController {
     enum State: Equatable {
@@ -29,7 +30,10 @@ final class VoiceController {
     private(set) var isSuspended = false
     private(set) var falseCount = 0
     var chip: CommandChip?
-    /// MVP test switches.
+    /// A voice test: writes the test log. Off unless the app is launched with `-voiceTest`
+    /// (Xcode: Edit Scheme › Run › Arguments).
+    static let isTesting = ProcessInfo.processInfo.arguments.contains("-voiceTest")
+    /// Voice test switches.
     var wakeWord = false { didSet { parser.requiresWakeWord = wakeWord } }
     var echoCancellation = false
 
@@ -53,7 +57,8 @@ final class VoiceController {
     }()
     private var autoOffTask: Task<Void, Never>?
     private var transcriptAt = Date()
-    let log = VoiceTestLog()
+    /// Nil outside a voice test: nothing that's heard is written down.
+    private let log: VoiceTestLog? = isTesting ? VoiceTestLog() : nil
 
     var isListening: Bool { state == .listening }
 
@@ -87,7 +92,7 @@ final class VoiceController {
         self.listener = listener
         parser = CommandParser(requiresWakeWord: wakeWord)
         isAsleep = false
-        log.begin(settings: ["wakeWord": wakeWord, "echoCancellation": echoCancellation, "fake": fake])
+        log?.begin(settings: ["wakeWord": wakeWord, "echoCancellation": echoCancellation, "fake": fake])
         state = .listening
         armAutoOff()
     }
@@ -102,7 +107,7 @@ final class VoiceController {
         AudioSession.listening = false
         let microphone = AudioSession.needsMicrophone   // the camera may still be recording sound
         Task.detached { AudioSession.apply(listening: microphone) }
-        log.end(commands: commandCount, falseTriggers: falseCount)
+        log?.end(commands: commandCount, falseTriggers: falseCount)
     }
 
     /// The owner tapped the chip/strip right after a wrong action: undo it and count a false trigger.
@@ -111,7 +116,7 @@ final class VoiceController {
         undo()
         lastUndo = nil
         falseCount += 1
-        log.record(["event": "falseTrigger", "command": lastCommand?.name ?? ""])
+        log?.record(["event": "falseTrigger", "command": lastCommand?.name ?? ""])
         show(CommandChip(symbol: "arrow.uturn.backward", text: "Undone"))
     }
 
@@ -134,7 +139,7 @@ final class VoiceController {
     func fakeSay(_ text: String) { (listener as? FakeCommandListener)?.say(text) }
 
     private func heard(_ text: String) {
-        if text != transcript { log.record(["event": "heard", "text": String(text.suffix(80))]) }
+        if text != transcript { log?.record(["event": "heard", "text": String(text.suffix(80))]) }
         transcript = text
         // Scheduled before acting: if this text fires a command, the new task that follows cancels the flush,
         // so the old text is never read a second time (that fired "slower" twice: 1× → 0.5×).
@@ -163,14 +168,14 @@ final class VoiceController {
         }
         for command in commands {
             if suspended {
-                log.record(["event": "ignored", "command": command.name, "reason": "suspended"])
+                log?.record(["event": "ignored", "command": command.name, "reason": "suspended"])
                 continue
             }
             switch command {
             case .micOff, .micOn:
                 isAsleep = command == .micOff
                 lastCommand = command
-                log.record(["event": "command", "command": command.name, "partial": String(text.suffix(60))])
+                log?.record(["event": "command", "command": command.name, "partial": String(text.suffix(60))])
                 show(isAsleep ? CommandChip(symbol: "mic.slash.fill", text: "Mic off · say “mic on”")
                               : CommandChip(symbol: "mic.fill", text: "Mic on"))
                 continue
@@ -181,7 +186,7 @@ final class VoiceController {
                 break
             }
             guard let result = perform?(command) else {
-                log.record(["event": "ignored", "command": command.name])   // didn't apply (e.g. faster at 1×)
+                log?.record(["event": "ignored", "command": command.name])   // didn't apply (e.g. faster at 1×)
                 continue
             }
             let latency = Int(Date().timeIntervalSince(heardAt) * 1000)
@@ -190,7 +195,7 @@ final class VoiceController {
             lastUndo = result.undo
             commandCount += 1
             show(result.chip)
-            log.record(["event": "command", "command": command.name, "partial": String(text.suffix(60)),
+            log?.record(["event": "command", "command": command.name, "partial": String(text.suffix(60)),
                         "latencyMs": latency])
         }
     }
@@ -200,7 +205,7 @@ final class VoiceController {
         autoOffTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(Self.autoOffAfter))
             guard !Task.isCancelled, let self, self.isListening else { return }
-            self.log.record(["event": "autoOff"])
+            self.log?.record(["event": "autoOff"])
             self.stop()
             let minutes = Int((Self.autoOffAfter / 60).rounded())
             self.show(CommandChip(symbol: "mic.slash", text: minutes >= 1 ? "Mic off after \(minutes) min quiet" : "Mic off"))
@@ -231,19 +236,19 @@ final class VoiceController {
     }
 }
 
-/// MVP test log: one JSON object per line in Documents/VoiceLogs, shared back for analysis. No audio is kept.
+/// The log of a voice test: one JSON object per line in Documents/VoiceLogs, shared back for analysis. No audio is kept.
 @MainActor
 final class VoiceTestLog {
+    private static let directory = URL.documentsDirectory.appending(path: "VoiceLogs", directoryHint: .isDirectory)
     private(set) var fileURL: URL?
     private var started = Date()
 
     func begin(settings: [String: Any]) {
-        let dir = URL.documentsDirectory.appending(path: "VoiceLogs", directoryHint: .isDirectory)
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        try? FileManager.default.createDirectory(at: Self.directory, withIntermediateDirectories: true)
         started = Date()
         let stamp = started.formatted(.iso8601.year().month().day().time(includingFractionalSeconds: false))
             .replacingOccurrences(of: ":", with: "-")
-        fileURL = dir.appending(path: "voice-\(stamp).jsonl")
+        fileURL = Self.directory.appending(path: "voice-\(stamp).jsonl")
         record(["event": "start", "settings": settings])
     }
 
@@ -267,8 +272,9 @@ final class VoiceTestLog {
 
     /// Every log so far, newest first.
     static var allLogs: [URL] {
-        let dir = URL.documentsDirectory.appending(path: "VoiceLogs", directoryHint: .isDirectory)
-        return ((try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? [])
+        ((try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? [])
             .sorted { $0.lastPathComponent > $1.lastPathComponent }
     }
+
+    static func removeAll() { try? FileManager.default.removeItem(at: directory) }
 }
