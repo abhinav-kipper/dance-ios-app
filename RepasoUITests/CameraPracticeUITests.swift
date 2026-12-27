@@ -211,7 +211,7 @@ final class CameraPracticeUITests: XCTestCase {
     // MARK: Helpers
 
     private func openCamera(countdown: Int, extra: [String] = []) throws {
-        app.launchArguments = ["-uiTesting", "-seedDemo", "-noLivePreviews", "-fakeCamera", "-fakeVoice",
+        app.launchArguments = ["-uiTesting", "-seedDemo", "-noLivePreviews", "-fakeCamera", "-fakeVoice", "-voiceTest",
                                "-cameraCountdown", "\(countdown)"] + extra
         app.launch()
         let turns = button(beginningWith: "Turns")

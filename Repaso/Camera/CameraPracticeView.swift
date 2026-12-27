@@ -45,7 +45,7 @@ private struct CameraPracticeContent: View {
     var body: some View {
         VStack(spacing: 10) {
             topBar
-            if env.voice.state != .off { VoiceStrip().padding(.horizontal, 12) }
+            VoiceTestStrip()
             videos
             status
             controls
@@ -118,6 +118,7 @@ private struct CameraPracticeContent: View {
                 .overlay(alignment: .topTrailing) { recChip(scale: 1).padding(8) }
                 .overlay(alignment: .topLeading) { hologramButton.padding(8) }
         }
+        .overlay(alignment: .top) { VoiceHint(suggests: false).padding(.top, 8) }
         .overlay { countdown(size: 120) }
         .overlay {
             if case .failed(let message) = model.phase { failureCard(message) }

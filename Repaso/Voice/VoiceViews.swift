@@ -50,11 +50,65 @@ struct VoiceMicButton: View {
     }
 }
 
-/// MVP test strip under the top bar while listening: what was heard, the last command and its latency,
-/// counters, test switches, a Wrong button (undo + count a false trigger) and the log to share.
-struct VoiceStrip: View {
+/// While listening: what you can say, until you've said something, and that the mic is off after "mic off". The green
+/// mic button and the chip after each command say the rest.
+struct VoiceHint: View {
+    @Environment(AppEnvironment.self) private var env
+    /// Off where the screen says what to say itself (the camera: "say “record”").
+    var suggests = true
+
+    private var text: String? {
+        guard env.voice.isListening, !VoiceController.isTesting else { return nil }   // the test panel says it
+        if env.voice.isAsleep { return "Mic off · say “mic on”" }
+        return suggests && env.voice.showsHint ? "Say “stop”, “back” or “slower”" : nil
+    }
+
+    var body: some View {
+        ZStack {
+            if let text {
+                Text(text)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(Theme.textPrimary)
+                    .padding(.horizontal, 14)
+                    .frame(height: 32)
+                    .glassEffect(.regular.tint(Theme.overVideoTint), in: Capsule())
+                    .accessibilityIdentifier("voice-hint")
+                    .transition(.opacity)
+            }
+        }
+        .animation(.easeOut(duration: 0.25), value: text)
+        .allowsHitTesting(false)
+    }
+}
+
+/// Under the top bar while listening, in tests only: the panel of a voice test (`-voiceTest`), and the box UI tests
+/// type speech into (`-fakeVoice`).
+struct VoiceTestStrip: View {
     @Environment(AppEnvironment.self) private var env
     @State private var fakeText = ""
+
+    var body: some View {
+        if env.voice.state != .off, VoiceController.isTesting || env.voice.fake {
+            VStack(alignment: .leading, spacing: 8) {
+                if VoiceController.isTesting { VoiceTestPanel() }
+                if env.voice.fake {
+                    TextField("Say…", text: $fakeText)
+                        .textFieldStyle(.roundedBorder)
+                        .accessibilityIdentifier("fake-voice")
+                        .onSubmit { env.voice.fakeSay(fakeText); fakeText = "" }
+                }
+            }
+            .padding(12)
+            .background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .padding(.horizontal, 12)
+        }
+    }
+}
+
+/// What was heard, the last command and its latency, counters, test switches, a Wrong button (undo + count a false
+/// trigger) and the log to share.
+private struct VoiceTestPanel: View {
+    @Environment(AppEnvironment.self) private var env
 
     var body: some View {
         @Bindable var voice = env.voice
@@ -102,14 +156,6 @@ struct VoiceStrip: View {
             }
             .font(.system(size: 12, weight: .semibold))
             .tint(Theme.accent)
-            if voice.fake {
-                TextField("Say…", text: $fakeText)
-                    .textFieldStyle(.roundedBorder)
-                    .accessibilityIdentifier("fake-voice")
-                    .onSubmit { voice.fakeSay(fakeText); fakeText = "" }
-            }
         }
-        .padding(12)
-        .background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
     }
 }

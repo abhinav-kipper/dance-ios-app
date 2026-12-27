@@ -30,7 +30,9 @@ final class VoiceController {
     private(set) var isSuspended = false
     private(set) var falseCount = 0
     var chip: CommandChip?
-    /// A voice test: writes the test log. Off unless the app is launched with `-voiceTest`
+    /// "Say “stop”…": shown when listening starts, until the first command or a few seconds have passed.
+    private(set) var showsHint = false
+    /// A voice test: shows the test panel and writes the test log. Off unless the app is launched with `-voiceTest`
     /// (Xcode: Edit Scheme › Run › Arguments).
     static let isTesting = ProcessInfo.processInfo.arguments.contains("-voiceTest")
     /// Voice test switches.
@@ -56,6 +58,7 @@ final class VoiceController {
         return 20 * 60
     }()
     private var autoOffTask: Task<Void, Never>?
+    private var hintTask: Task<Void, Never>?
     private var transcriptAt = Date()
     /// Nil outside a voice test: nothing that's heard is written down.
     private let log: VoiceTestLog? = isTesting ? VoiceTestLog() : nil
@@ -95,11 +98,19 @@ final class VoiceController {
         log?.begin(settings: ["wakeWord": wakeWord, "echoCancellation": echoCancellation, "fake": fake])
         state = .listening
         armAutoOff()
+        showsHint = true
+        hintTask?.cancel()
+        hintTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(6))
+            if !Task.isCancelled { self?.showsHint = false }
+        }
     }
 
     func stop() {
         flushTask?.cancel()
         autoOffTask?.cancel()
+        hintTask?.cancel()
+        showsHint = false
         listener?.stop()
         listener = nil
         transcript = ""
@@ -160,7 +171,10 @@ final class VoiceController {
         // another chance: act on it now.
         if !commands.isEmpty && !final { commands += parser.feed(text, at: at, final: true) }
         let suspended = isSuspended
-        if !commands.isEmpty && !suspended { armAutoOff() }
+        if !commands.isEmpty && !suspended {
+            armAutoOff()
+            showsHint = false
+        }
         defer {
             // A fresh task after each command: the next "back" arrives in a clean transcript, never at a word
             // position the parser has already used.

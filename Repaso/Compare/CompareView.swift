@@ -18,7 +18,7 @@ struct CompareView: View {
     var body: some View {
         VStack(spacing: 10) {
             topBar
-            if env.voice.state != .off { VoiceStrip().padding(.horizontal, 12) }
+            VoiceTestStrip()
             videos
             ScrollView {
                 VStack(spacing: 14) {
@@ -107,6 +107,7 @@ struct CompareView: View {
         }
         .background(Color.black)
         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay(alignment: .top) { VoiceHint().padding(.top, 8) }
         .contentShape(Rectangle())
         .onTapGesture { model.togglePlay() }
         .padding(.horizontal, 12)

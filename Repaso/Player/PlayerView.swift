@@ -97,7 +97,10 @@ struct PlayerView: View {
                             .transition(.opacity)
                     }
                 }
-                if env.voice.state != .off { VoiceStrip().padding(.horizontal, 12).padding(.top, 6) }
+                if practicing == nil {   // camera practice, on top, has its own
+                    VoiceHint()
+                    VoiceTestStrip()
+                }
                 Spacer()
                 panel
             }

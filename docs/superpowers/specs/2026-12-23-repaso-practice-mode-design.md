@@ -205,4 +205,5 @@ The owner tested on an iPhone 16 Pro; the design changed as follows.
   5. A fresh recognition task starts after every command.
 - **Words that may grow wait about 0.6s** ("back" → "back 5 seconds", "next" → "next frame", "frame" → "frame by frame"). "stop" and "play" never wait.
 - **Auto mic-off** after 20 minutes without a command.
-- **Not built:** the SpeechAnalyzer comparison (§4.3); the test strip shows whenever listening rather than behind a debug switch (§4.5).
+- **Not built:** the SpeechAnalyzer comparison (§4.3).
+- **Test strip and log (2026-12-27):** only with the launch argument `-voiceTest` (§4.5). Without it, nothing heard is written down and logs from earlier versions are deleted at launch; listening shows a one-line hint until the first command.
