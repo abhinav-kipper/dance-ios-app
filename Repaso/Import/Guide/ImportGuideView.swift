@@ -49,8 +49,8 @@ struct ImportGuideView: View {
             env.showToast(message, seconds: 3)
             model.skipCurrent()
         }
-        .confirmationDialog(PhotosCleanupText.prompt(count: model.finishedAssetIDs.count), isPresented: $offeringPhotos,
-                            titleVisibility: .visible) {
+        // An alert, not a confirmation dialog: those hide their Cancel button, and keeping the video must be a button.
+        .alert(PhotosCleanupText.prompt(count: model.finishedAssetIDs.count), isPresented: $offeringPhotos) {
             Button("Delete from Photos", role: .destructive) {
                 let ids = model.finishedAssetIDs
                 let env = env
@@ -61,9 +61,9 @@ struct ImportGuideView: View {
             }
             Button("Keep in Photos", role: .cancel) {}
         } message: {
-            Text(PhotosCleanupText.detail)
+            Text(PhotosCleanupText.detail(count: model.finishedAssetIDs.count, clipsOnly: model.clipsOnlyAssets))
         }
-        // However the Photos question ends (either button, or dismissed), the guide closes.
+        // Whichever button ends the Photos question, the guide closes.
         .onChange(of: offeringPhotos) { _, showing in if !showing { dismiss() } }
         .sensoryFeedback(.success, trigger: checked)
         .toastHost(env)

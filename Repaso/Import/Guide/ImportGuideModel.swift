@@ -43,6 +43,8 @@ final class ImportGuideModel: Identifiable {
     private(set) var finishedVideos = 0
     private(set) var finishedClips = 0
     private(set) var finishedAssetIDs: [String] = []
+    /// How many of those Repaso kept only clips of ("Delete it").
+    private(set) var clipsOnlyAssets = 0
     /// Where the first clip filed this session went, for the toast's Go to.
     private(set) var firstFolder: Folder?
 
@@ -186,15 +188,19 @@ final class ImportGuideModel: Identifiable {
         let filed = clips
         let folders = folderChoices
         let assetID = r.photosAssetID
+        let keptInFull: Bool
         do {
-            try lib.finish(r, folders: folders, ownFiles: files)
+            keptInFull = try lib.finish(r, folders: folders, ownFiles: files)
         } catch {
             OwnFileExporter.discard(files, env: env)
             throw error
         }
         finishedVideos += 1
         finishedClips += filed.count
-        if let assetID { finishedAssetIDs.append(assetID) }
+        if let assetID {
+            finishedAssetIDs.append(assetID)
+            if !keptInFull { clipsOnlyAssets += 1 }
+        }
         if firstFolder == nil { firstFolder = filed.first.flatMap { folders[$0.id] } }
         if let last = filed.last.flatMap({ folders[$0.id] }) {
             UserDefaults.standard.set(last.id.uuidString, forKey: Self.lastFolderKey)   // where the next import starts

@@ -379,8 +379,10 @@ public struct LibraryService {
     }
 
     /// The guide's last step: every clip gets its folder and the video leaves Unsorted. With `ownFiles` (the guide's
-    /// "Delete it"), those clips move onto their own files in the same save and the full video goes.
-    public func finish(_ recording: Recording, folders: [UUID: Folder], ownFiles: [OwnFile] = []) throws {
+    /// "Delete it"), those clips move onto their own files in the same save and the full video goes. Returns whether
+    /// the full video is still in the library.
+    @discardableResult
+    public func finish(_ recording: Recording, folders: [UUID: Folder], ownFiles: [OwnFile] = []) throws -> Bool {
         guard recording.isPending else { throw LibraryError.notPending }
         guard recording.clips.allSatisfy({ folders[$0.id] != nil }) else { throw LibraryError.missingFolder }
         try checkOwnFiles(ownFiles, on: recording)
@@ -392,6 +394,7 @@ public struct LibraryService {
         let files = moveToOwnFiles(ownFiles, from: recording)
         try save()
         if !files.isEmpty { cleanup?(files, []) }
+        return files.isEmpty
     }
 
     /// Moves each named clip onto its own recording (start 0, the file's length), keeping everything else about it.

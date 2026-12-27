@@ -51,6 +51,21 @@ struct HelperTests {
         #expect(PhotosCleanupText.prompt(count: 3) == "Delete 3 videos from Photos?")
         #expect(PhotosCleanupText.prompt(count: 1) == "Delete this video from Photos?")
     }
+    /// It says what would be left, for whichever videos Repaso kept in full.
+    @Test func photosDetailSaysWhatRepasoKept() {
+        #expect(PhotosCleanupText.detail(count: 1, clipsOnly: 0)
+                == "It'll also leave iCloud Photos, so Repaso will have the only copy.")
+        #expect(PhotosCleanupText.detail(count: 3, clipsOnly: 0)
+                == "They'll also leave iCloud Photos, so Repaso will have the only copies.")
+        #expect(PhotosCleanupText.detail(count: 1, clipsOnly: 1)
+                == "Repaso only kept your clips. The full video will be gone, from iCloud Photos too.")
+        #expect(PhotosCleanupText.detail(count: 3, clipsOnly: 3)
+                == "Repaso only kept your clips. The full videos will be gone, from iCloud Photos too.")
+        #expect(PhotosCleanupText.detail(count: 3, clipsOnly: 1)
+                == "For 1 of them, Repaso only kept your clips. That full video will be gone, from iCloud Photos too.")
+        #expect(PhotosCleanupText.detail(count: 3, clipsOnly: 2)
+                == "For 2 of them, Repaso only kept your clips. Those full videos will be gone, from iCloud Photos too.")
+    }
 }
 
 @MainActor

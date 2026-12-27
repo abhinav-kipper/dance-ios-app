@@ -162,6 +162,22 @@ struct GuidedImportTests {
         #expect(throws: LibraryError.notPending) { try lib.finish(r, folders: [a.id: turns, b.id: spins]) }
     }
 
+    /// What the "Delete from Photos?" question has to tell apart.
+    @Test func finishSaysWhetherTheFullVideoStays() throws {
+        let turns = try lib.createFolder(named: "Turns", in: nil)
+        let kept = try pending("kept.mov")
+        let a = try lib.addClip(to: kept, name: "A", instructors: [], start: 1, end: 3)
+        let keptStays = try lib.finish(kept, folders: [a.id: turns])
+        #expect(keptStays)
+
+        let dropped = try pending("dropped.mov")
+        let b = try lib.addClip(to: dropped, name: "B", instructors: [], start: 1, end: 3)
+        let droppedStays = try lib.finish(dropped, folders: [b.id: turns],
+                                          ownFiles: [.init(clipID: b.id, fileName: "b.mp4", duration: 2)])
+        #expect(!droppedStays)
+        #expect(removed == ["dropped.mov"])
+    }
+
     @Test func keepAnswerIsStored() throws {
         let r = try pending()
         try lib.setKeepWholeVideo(r, false)
