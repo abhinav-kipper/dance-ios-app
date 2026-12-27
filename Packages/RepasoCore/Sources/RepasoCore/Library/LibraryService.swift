@@ -176,14 +176,21 @@ public struct LibraryService {
     /// A named clip of `recording`. It has no folder until the guide's last step.
     @discardableResult
     public func addClip(to recording: Recording, name: String, instructors: [String], start: Double, end: Double) throws -> Clip {
+        let clip = try insertClip(in: recording, name: name, instructors: instructors, start: start, end: end)
+        // A new clip changes what the full video is for: ask again if it was going to be deleted.
+        if recording.keepWholeVideo == false { recording.keepWholeVideo = nil }
+        try save()
+        return clip
+    }
+
+    /// Unsaved.
+    private func insertClip(in recording: Recording, name: String, instructors: [String], start: Double, end: Double) throws -> Clip {
         guard let cleanName = Self.cleanName(name) else { throw LibraryError.emptyName }
         let range = ClipRange.normalized(start: start, end: end, duration: recording.duration)
         let sortIndex = (recording.clips.map(\.sortIndex).max() ?? -1) + 1
         let clip = Clip(name: cleanName, start: range.lowerBound, end: range.upperBound, sortIndex: sortIndex, recording: recording)
         clip.instructors = TagText.normalized(instructors)
-        recording.keepWholeVideo = nil   // a new clip changes what the full video is for: ask again
         context.insert(clip)
-        try save()
         return clip
     }
 
@@ -376,6 +383,40 @@ public struct LibraryService {
     public func setKeepWholeVideo(_ recording: Recording, _ keep: Bool?) throws {
         recording.keepWholeVideo = keep
         try save()
+    }
+
+    /// The clip made by "Keep it" or "Use the whole video". A clip you cut from the first to the last second isn't one.
+    public func keptWholeClip(_ recording: Recording) -> Clip? {
+        guard recording.keepWholeVideo == true else { return nil }
+        return FolderContents.sortClips(recording.clips, by: .manual).first(where: \.coversWholeRecording)
+    }
+
+    /// "Keep it" and "Use the whole video": the full video becomes a clip of its own. Answered again after Back, that
+    /// clip is renamed.
+    public func keepWholeVideo(_ recording: Recording, name: String, instructors: [String]) throws {
+        if let whole = keptWholeClip(recording) {
+            guard let cleanName = Self.cleanName(name) else { throw LibraryError.emptyName }
+            whole.name = cleanName
+            whole.instructors = TagText.normalized(instructors)
+        } else {
+            _ = try insertClip(in: recording, name: name, instructors: instructors, start: 0, end: recording.duration)
+            recording.keepWholeVideo = true
+        }
+        try save()
+    }
+
+    /// Takes "Keep it" or "Use the whole video" back, with the clip it made. The video itself stays until Finish.
+    /// `answer` is false for "Delete it", nil to be asked again.
+    public func dropWholeVideo(_ recording: Recording, answer: Bool?) throws {
+        let whole = keptWholeClip(recording)
+        if let whole {
+            recording.clips.removeAll { $0.id == whole.id }
+            context.delete(whole)
+        }
+        recording.keepWholeVideo = answer
+        let id = whole?.id
+        try save()
+        if let id { cleanup?([], [id]) }
     }
 
     /// The clips that need their own file before `recording` can go: all but one covering the whole video.

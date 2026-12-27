@@ -178,6 +178,56 @@ struct GuidedImportTests {
         #expect(removed == ["dropped.mov"])
     }
 
+    // MARK: Changing the answer after Back
+
+    @Test func keepingAgainRenamesTheFullVideo() throws {
+        let r = try pending()
+        try lib.keepWholeVideo(r, name: "Thursday", instructors: ["Ataca"])
+        #expect(r.keepWholeVideo == true)
+        let whole = try #require(lib.keptWholeClip(r))
+        #expect(whole.name == "Thursday" && whole.instructors == ["Ataca"] && whole.coversWholeRecording)
+        try lib.keepWholeVideo(r, name: "Friday", instructors: [])
+        #expect(r.clips.map(\.id) == [whole.id], "renamed, not added twice")
+        #expect(whole.name == "Friday" && whole.instructors.isEmpty)
+        #expect(throws: LibraryError.emptyName) { try lib.keepWholeVideo(r, name: " ", instructors: []) }
+    }
+
+    @Test func droppingAKeptVideoTakesItsClipBack() throws {
+        let r = try pending()
+        let turn = try lib.addClip(to: r, name: "Turn", instructors: [], start: 1, end: 3)
+        try lib.keepWholeVideo(r, name: "Thursday", instructors: [])
+        try lib.dropWholeVideo(r, answer: false)
+        #expect(r.keepWholeVideo == false)
+        #expect(r.clips.map(\.id) == [turn.id])
+        #expect(try ctx.fetchCount(FetchDescriptor<Clip>()) == 1)
+        #expect(try ctx.fetchCount(FetchDescriptor<Recording>()) == 1, "the video itself waits for Finish")
+        #expect(removed.isEmpty)
+    }
+
+    @Test func droppingAWholeVideoOnlyStartsOver() throws {
+        let r = try pending()
+        try lib.keepWholeVideo(r, name: "Thursday", instructors: [])
+        try lib.dropWholeVideo(r, answer: nil)
+        #expect(r.keepWholeVideo == nil && r.clips.isEmpty)
+        #expect(r.isPending && removed.isEmpty)
+    }
+
+    /// Someone may cut a clip that happens to run from the first to the last second: "Delete it" never takes that.
+    @Test func droppingLeavesAFullLengthClipYouCut() throws {
+        let r = try pending(duration: 120)
+        let cut = try lib.addClip(to: r, name: "All of it", instructors: [], start: 0, end: 120)
+        #expect(lib.keptWholeClip(r) == nil)
+        try lib.dropWholeVideo(r, answer: false)
+        #expect(r.clips.map(\.id) == [cut.id])
+    }
+
+    @Test func aNewClipLeavesAKeptVideoKept() throws {
+        let r = try pending()
+        try lib.keepWholeVideo(r, name: "Thursday", instructors: [])
+        _ = try lib.addClip(to: r, name: "Turn", instructors: [], start: 1, end: 3)
+        #expect(r.keepWholeVideo == true, "there is nothing to ask again")
+    }
+
     @Test func keepAnswerIsStored() throws {
         let r = try pending()
         try lib.setKeepWholeVideo(r, false)

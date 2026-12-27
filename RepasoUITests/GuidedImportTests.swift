@@ -98,6 +98,65 @@ final class GuidedImportTests: XCTestCase {
         XCTAssertFalse(app.staticTexts["Video file missing"].exists, "it plays from its own file")
     }
 
+    /// Back undoes a wrong tap: "Delete it", "Make clips", and "Use the whole video" with the clip it made.
+    func testBackChangesAnAnswer() throws {
+        try launchGuide()
+        let back = app.buttons["Previous step"]
+        XCTAssertFalse(back.exists, "nothing to go back to on the first step")
+        app.buttons["Use the whole video"].tap()
+        XCTAssertTrue(app.textFields["clipName"].waitForExistence(timeout: 3))
+        app.buttons["Clear Name"].tap()
+        app.textFields["clipName"].typeText("Backazouk")
+        app.buttons["saveClip"].tap()
+        let whole = app.buttons["Choose a folder for Backazouk"]
+        XCTAssertTrue(whole.waitForExistence(timeout: 3))
+        snap("36-guide-back")
+        back.tap()
+
+        // Used again, it keeps the name it had
+        XCTAssertTrue(app.buttons["Use the whole video"].waitForExistence(timeout: 3))
+        app.buttons["Use the whole video"].tap()
+        XCTAssertTrue(app.textFields["clipName"].waitForExistence(timeout: 3))
+        XCTAssertEqual(app.textFields["clipName"].value as? String, "Backazouk")
+        app.buttons["Cancel"].tap()
+        XCTAssertTrue(app.textFields["clipName"].waitForNonExistence(timeout: 3))
+
+        // Clips instead: the full-length clip is gone
+        app.buttons["Make clips"].tap()
+        XCTAssertTrue(app.buttons["Mark start"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Done"].exists, "no clip is left from the other choice")
+        app.buttons["Mark start"].tap()
+        sleep(2)
+        button(beginningWith: "Mark end").tap()
+        XCTAssertTrue(app.textFields["clipName"].waitForExistence(timeout: 3))
+        XCTAssertFalse(back.exists, "no Back while a clip is being named: it would lose the clip")
+        app.textFields["clipName"].typeText("Turn A")
+        app.buttons["saveClip"].tap()
+        XCTAssertTrue(app.textFields["clipName"].waitForNonExistence(timeout: 3))
+        app.buttons["Done"].firstMatch.tap()
+
+        // "Delete it", then keep it after all
+        XCTAssertTrue(app.buttons["Delete it"].waitForExistence(timeout: 3))
+        app.buttons["Delete it"].tap()
+        XCTAssertTrue(app.buttons["Choose a folder for Turn A"].waitForExistence(timeout: 3))
+        back.tap()
+        XCTAssertTrue(app.buttons["Keep it"].waitForExistence(timeout: 3), "the question is asked again")
+        app.buttons["Keep it"].firstMatch.tap()
+        XCTAssertTrue(app.textFields["clipName"].waitForExistence(timeout: 3))
+        app.buttons["Clear Name"].tap()
+        app.textFields["clipName"].typeText("Thursday")
+        app.buttons["saveClip"].tap()
+        XCTAssertTrue(app.buttons["Choose a folder for Thursday"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.buttons["Choose a folder for Turn A"].exists)
+
+        // And delete it after all
+        back.tap()
+        XCTAssertTrue(app.buttons["Delete it"].waitForExistence(timeout: 3))
+        app.buttons["Delete it"].tap()
+        XCTAssertTrue(app.buttons["Choose a folder for Turn A"].waitForExistence(timeout: 3))
+        XCTAssertFalse(app.buttons["Choose a folder for Thursday"].exists)
+    }
+
     func testContinueLaterThenResume() throws {
         try launchGuide()
         app.buttons["Make clips"].tap()

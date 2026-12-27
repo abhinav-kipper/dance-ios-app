@@ -62,11 +62,13 @@ struct KeepWholeStep: View {
                     .transition(.opacity)
             }
         }
+        .onChange(of: naming) { model.isNaming = naming }
         .overlay(alignment: .bottom) {
             if naming {
+                let kept = model.keptWholeClip
                 NameCard(title: "Name the full video",
-                         initialName: ImportCoordinator.title(recordedAt: recording.recordedAt),
-                         instructors: model.lastInstructors, saveTitle: "Keep it",
+                         initialName: kept?.name ?? ImportCoordinator.title(recordedAt: recording.recordedAt),
+                         instructors: kept?.instructors ?? model.lastInstructors, saveTitle: "Keep it",
                          onSave: { name, instructors in
                              env.perform { try model.keepWholeVideo(name: name, instructors: instructors) }
                          },

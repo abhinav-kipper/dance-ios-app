@@ -36,6 +36,8 @@ final class ImportGuideModel: Identifiable {
     /// Where the first clip starts: the folder last used in any import, read when the file step opens.
     private var startFolder: Folder?
     private(set) var isFinishing = false
+    /// A clip is being named on the current step: Back waits, so it can't lose the clip (Cancel is right there).
+    var isNaming = false
     private(set) var exportProgress: Double?
     /// The guide has nothing left to show (finished, or Continue later): the view closes.
     private(set) var isClosed = false
@@ -110,7 +112,7 @@ final class ImportGuideModel: Identifiable {
                                keepWholeVideo: r.keepWholeVideo)
     }
 
-    var visibleSteps: [ImportStep] { flow.visibleSteps(usedWholeVideo: usedWholeVideo) }
+    var visibleSteps: [ImportStep] { flow.visibleSteps(usedWholeVideo: usedWholeVideo, at: step) }
 
     /// The current video's clips, in the order they were made.
     var clips: [Clip] {
@@ -123,15 +125,35 @@ final class ImportGuideModel: Identifiable {
 
     func useWholeVideo(name: String, instructors: [String]) throws {
         guard let r = recording else { return }
-        let lib = env.library(context)
-        try lib.addWholeClip(to: r, name: name, instructors: instructors)
-        try lib.setKeepWholeVideo(r, true)
+        try env.library(context).keepWholeVideo(r, name: name, instructors: instructors)
         lastInstructors = TagText.normalized(instructors)
         usedWholeVideo = true
         go(to: .file)
     }
 
-    func startCutting() { go(to: .cut) }
+    /// "Make clips". After Back from "Use the whole video", the full-length clip that made goes.
+    func startCutting() throws {
+        if usedWholeVideo, let r = recording {
+            try env.library(context).dropWholeVideo(r, answer: nil)
+            usedWholeVideo = false
+        }
+        go(to: .cut)
+    }
+
+    var canGoBack: Bool {
+        recording != nil && !isFinishing && !isNaming && flow.previous(before: step, usedWholeVideo: usedWholeVideo) != nil
+    }
+
+    /// Back to the choice that led here. Clips, names and folders stay; choosing differently is what changes them.
+    func goBack() throws {
+        guard canGoBack, let r = recording, let previous = flow.previous(before: step, usedWholeVideo: usedWholeVideo) else { return }
+        // "Delete it" is asked again; "Keep it" made a named clip, which stays unless you now say Delete.
+        if step == .file, r.keepWholeVideo == false { try env.library(context).setKeepWholeVideo(r, nil) }
+        go(to: previous)
+    }
+
+    /// The clip that is the full video, if it was kept: its name comes back when you choose again after Back.
+    var keptWholeClip: Clip? { recording.flatMap { env.library(context).keptWholeClip($0) } }
 
     @discardableResult
     func saveClip(name: String, instructors: [String], range: ClosedRange<Double>) throws -> Clip? {
@@ -149,16 +171,14 @@ final class ImportGuideModel: Identifiable {
 
     func keepWholeVideo(name: String, instructors: [String]) throws {
         guard let r = recording else { return }
-        let lib = env.library(context)
-        try lib.addWholeClip(to: r, name: name, instructors: instructors)
-        try lib.setKeepWholeVideo(r, true)   // after the clip: a new clip resets the answer
+        try env.library(context).keepWholeVideo(r, name: name, instructors: instructors)
         lastInstructors = TagText.normalized(instructors)
         go(to: .file)
     }
 
     func dropWholeVideo() throws {
         guard let r = recording else { return }
-        try env.library(context).setKeepWholeVideo(r, false)
+        try env.library(context).dropWholeVideo(r, answer: false)
         go(to: .file)
     }
 
@@ -243,6 +263,7 @@ final class ImportGuideModel: Identifiable {
             startFolder = Self.lastUsedFolder(context)
             prefillFolders()
         }
+        isNaming = false
         self.step = step
     }
 

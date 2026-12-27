@@ -32,6 +32,7 @@ struct CutStep: View {
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
+        .onChange(of: marked) { model.isNaming = marked != nil }
         .sensoryFeedback(.success, trigger: saved)
     }
 

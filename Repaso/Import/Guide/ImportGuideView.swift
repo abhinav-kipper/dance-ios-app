@@ -12,16 +12,19 @@ struct ImportGuideView: View {
     @State private var naming = false
     @State private var offeringPhotos = false
     @State private var checked = 0
+    /// The steps slide the other way for Back.
+    @State private var goingBack = false
 
     var body: some View {
         ZStack(alignment: .top) {
             Theme.bg.ignoresSafeArea()
             content
                 .id(stepKey)
-                .transition(reduceMotion ? .opacity : .push(from: .trailing))
+                .transition(reduceMotion ? .opacity : .push(from: goingBack ? .leading : .trailing))
             topBar
         }
         .animation(Theme.motion(reduceMotion), value: stepKey)
+        .onChange(of: stepKey) { goingBack = false }
         .overlay {
             if naming {
                 Color.black.opacity(0.45).ignoresSafeArea()
@@ -31,8 +34,10 @@ struct ImportGuideView: View {
         }
         .overlay(alignment: .bottom) {
             if naming, let recording = model.recording {
-                NameCard(title: "Name it", initialName: ImportCoordinator.title(recordedAt: recording.recordedAt),
-                         instructors: model.lastInstructors,
+                let kept = model.keptWholeClip
+                NameCard(title: "Name it",
+                         initialName: kept?.name ?? ImportCoordinator.title(recordedAt: recording.recordedAt),
+                         instructors: kept?.instructors ?? model.lastInstructors,
                          onSave: { name, instructors in
                              env.perform { try model.useWholeVideo(name: name, instructors: instructors) }
                              naming = false
@@ -88,7 +93,7 @@ struct ImportGuideView: View {
         case .ready(let recording):
             switch model.step {
             case .trimChoice:
-                TrimChoiceStep(recording: recording, onMakeClips: model.startCutting,
+                TrimChoiceStep(recording: recording, onMakeClips: { env.perform { try model.startCutting() } },
                                onUseWhole: { withAnimation(Theme.motion(reduceMotion)) { naming = true } })
                     .padding(.top, 64)
             case .cut:
@@ -121,7 +126,8 @@ struct ImportGuideView: View {
     // MARK: Bar
 
     private var topBar: some View {
-        HStack {
+        HStack(spacing: 8) {
+            if model.canGoBack { back }
             continueLater
             Spacer()
             trailingAction
@@ -131,8 +137,28 @@ struct ImportGuideView: View {
         .padding(.top, 8)
     }
 
+    private var back: some View {
+        Button {
+            goingBack = true
+            // Next turn, so the step on screen already leaves the other way.
+            Task { env.perform { try model.goBack() } }
+        } label: {
+            Image(systemName: "chevron.left")
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(Theme.textPrimary)
+                .frame(width: 40, height: 40)
+        }
+        .controlGlass(in: Circle(), tint: Theme.overVideoTint)
+        .frame(minHeight: 44)
+        .contentShape([.interaction, .accessibility], Rectangle().inset(by: -2))
+        .accessibilityLabel("Previous step")
+        .transition(.opacity)
+    }
+
+    /// Short next to Back, so both fit beside the dots.
     private var continueLater: some View {
-        Button("Continue later") { model.continueLater() }
+        Button(model.canGoBack ? "Later" : "Continue later") { model.continueLater() }
+            .accessibilityLabel("Continue later")
             .font(.system(size: 15, weight: .semibold))
             .foregroundStyle(Theme.rose)
             .padding(.horizontal, 14)

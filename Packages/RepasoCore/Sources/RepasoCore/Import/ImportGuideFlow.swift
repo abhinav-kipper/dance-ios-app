@@ -44,10 +44,22 @@ public struct ImportGuideFlow: Equatable, Sendable {
         }
     }
 
-    /// The step dots: steps that don't apply are left out, not greyed.
-    public func visibleSteps(usedWholeVideo: Bool) -> [ImportStep] {
+    /// Where Back goes: the choice that led here, so it can be made again. "Keep the full video too?" only if it was
+    /// answered.
+    public func previous(before step: ImportStep, usedWholeVideo: Bool) -> ImportStep? {
+        switch step {
+        case .trimChoice: nil
+        case .cut: .trimChoice
+        case .keepWhole: .cut
+        case .file: usedWholeVideo ? .trimChoice : (keepWholeVideo == nil ? .cut : .keepWhole)
+        }
+    }
+
+    /// The step dots: steps that don't apply are left out, not greyed. `step` is the one being shown (Back can return
+    /// to "Keep the full video too?" once it's answered).
+    public func visibleSteps(usedWholeVideo: Bool, at step: ImportStep? = nil) -> [ImportStep] {
         if usedWholeVideo { return [.trimChoice, .file] }
-        return asksKeep ? [.trimChoice, .cut, .keepWhole, .file] : [.trimChoice, .cut, .file]
+        return asksKeep || step == .keepWhole ? [.trimChoice, .cut, .keepWhole, .file] : [.trimChoice, .cut, .file]
     }
 
     private var asksKeep: Bool { keepWholeVideo == nil && !hasWholeClip }

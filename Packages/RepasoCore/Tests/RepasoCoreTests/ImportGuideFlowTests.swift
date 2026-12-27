@@ -52,6 +52,33 @@ struct ImportGuideFlowTests {
         #expect(flow.visibleSteps(usedWholeVideo: false) == [.trimChoice, .cut, .file])
     }
 
+    // MARK: Back
+
+    @Test func backGoesThroughTheStepsYouTook() {
+        let asked = ImportGuideFlow(clipCount: 2, hasWholeClip: false, keepWholeVideo: nil)
+        #expect(asked.previous(before: .trimChoice, usedWholeVideo: false) == nil, "nothing before the first step")
+        #expect(asked.previous(before: .cut, usedWholeVideo: false) == .trimChoice)
+        #expect(asked.previous(before: .keepWhole, usedWholeVideo: false) == .cut)
+        for answer in [true, false] {
+            let answered = ImportGuideFlow(clipCount: 2, hasWholeClip: answer, keepWholeVideo: answer)
+            #expect(answered.previous(before: .file, usedWholeVideo: false) == .keepWhole, "to change the answer")
+        }
+        let whole = ImportGuideFlow(clipCount: 1, hasWholeClip: true, keepWholeVideo: true)
+        #expect(whole.previous(before: .file, usedWholeVideo: true) == .trimChoice)
+    }
+
+    @Test func backSkipsAQuestionThatWasNeverAsked() {
+        let cutWhole = ImportGuideFlow(clipCount: 1, hasWholeClip: true, keepWholeVideo: nil)
+        #expect(cutWhole.next(after: .cut, usedWholeVideo: false) == .file)
+        #expect(cutWhole.previous(before: .file, usedWholeVideo: false) == .cut)
+    }
+
+    @Test func dotsShowTheKeepStepWhileYouAreOnIt() {
+        let answered = ImportGuideFlow(clipCount: 2, hasWholeClip: false, keepWholeVideo: false)
+        #expect(answered.visibleSteps(usedWholeVideo: false, at: .keepWhole) == [.trimChoice, .cut, .keepWhole, .file])
+        #expect(answered.visibleSteps(usedWholeVideo: false, at: .file) == [.trimChoice, .cut, .file])
+    }
+
     @Test func newClipsAfterAnswerAskAgain() throws {
         let r = try lib.addRecording(fileName: "a.mov", duration: 60, recordedAt: nil, photosAssetID: nil)
         _ = try lib.addClip(to: r, name: "A", instructors: [], start: 1, end: 3)
