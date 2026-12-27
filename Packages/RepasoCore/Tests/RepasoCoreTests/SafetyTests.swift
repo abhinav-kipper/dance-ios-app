@@ -57,11 +57,41 @@ struct SafeSweepTests {
         let store = VideoStore(directory: root)
         let fresh = root.appendingPathComponent("importing.mov")
         let old = root.appendingPathComponent("stale.mov")
-        try Data([0]).write(to: fresh)
-        try Data([0]).write(to: old)
+        for url in [fresh, old, root.appendingPathComponent("class.mov")] { try Data([0]).write(to: url) }
         try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -3600)], ofItemAtPath: old.path)
-        let removed = store.sweepOrphans(keeping: [], olderThan: 600)
+        let removed = store.sweepOrphans(keeping: ["class.mov"], olderThan: 600)
         #expect(removed == ["stale.mov"])
         #expect(FileManager.default.fileExists(atPath: fresh.path))
+    }
+
+    /// A library that opened empty (reset, renamed or unreadable) says nothing about which videos are wanted.
+    @Test func emptyLibraryDeletesNoVideos() throws {
+        let store = VideoStore(directory: try TestVideo.tempDir())
+        let names = ["a.mov", "b.mov", "c.mov"]
+        for name in names { try Data([0]).write(to: store.url(for: name)) }
+        #expect(store.sweepOrphans(keeping: [], olderThan: 0).isEmpty)
+        #expect(names.allSatisfy { store.fileSize($0) != nil })
+    }
+
+    /// The same library a launch later, once a new video has been imported into it.
+    @Test func nothingGoesWhenMoreWouldGoThanStay() throws {
+        let store = VideoStore(directory: try TestVideo.tempDir())
+        for name in ["new.mov", "old1.mov", "old2.mov"] { try Data([0]).write(to: store.url(for: name)) }
+        #expect(store.sweepOrphans(keeping: ["new.mov"], olderThan: 0).isEmpty)
+        #expect(store.sweepOrphans(keeping: ["new.mov", "gone1.mov", "gone2.mov"], olderThan: 0).isEmpty,
+                "videos the library lists but that aren't here don't count as staying")
+        #expect(store.sweepOrphans(keeping: ["new.mov", "old1.mov"], olderThan: 0) == ["old2.mov"])
+    }
+
+    @MainActor
+    @Test func filesInUseCoversVideosTakesAndClips() throws {
+        let lib = LibraryService(context: try makeContext())
+        let clip = try makeFiledClip(lib)
+        _ = try lib.addTake(to: clip, fileName: "take.mov", duration: 5, recordedSpeed: 1)
+        _ = try lib.addRecording(fileName: "waiting.mov", duration: 60, recordedAt: nil, photosAssetID: nil)
+        let inUse = try lib.filesInUse()
+        #expect(inUse.videos == ["r.mov", "waiting.mov"], "a video waiting in Unsorted is in use too")
+        #expect(inUse.takes == ["take.mov"])
+        #expect(inUse.clipIDs == [clip.id])
     }
 }

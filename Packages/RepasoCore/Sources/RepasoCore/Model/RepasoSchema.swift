@@ -26,7 +26,8 @@ public enum RepasoSchema {
         try ModelContainer(for: Schema(models), configurations: ModelConfiguration(url: url))
     }
 
-    /// Deletes the store from before clips were the only kind of thing. Its video files are swept separately.
+    /// Deletes the store from before clips were the only kind of thing. Its video files stay: the launch clean-up won't
+    /// delete videos a new library doesn't know (see `OrphanRule`).
     public static func removeLegacyStore() {
         let fm = FileManager.default
         for suffix in ["", "-shm", "-wal"] {

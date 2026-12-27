@@ -47,6 +47,14 @@ struct HologramStoreTests {
         #expect(FileManager.default.fileExists(atPath: stray.path))
     }
 
+    @Test func emptyLibraryKeepsHolograms() throws {
+        let store = HologramStore(directory: try TestVideo.tempDir())
+        let id = UUID()
+        try store.save(Hologram(frameTime: 30, frameAspect: 0.5625, outlines: [outline]), clipID: id)
+        store.sweep(keeping: [])
+        #expect(store.load(clipID: id, start: 30) != nil)
+    }
+
     @Test func unreadableFileIsNone() throws {
         let dir = try TestVideo.tempDir()
         let id = UUID()

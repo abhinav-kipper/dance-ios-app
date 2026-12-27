@@ -110,17 +110,17 @@ final class AppEnvironment {
         }
     }
 
+    /// Deletes files left behind by an import or a deletion that was cut short. Only when the library can be read:
+    /// otherwise nothing is known to be unused.
     func sweepOrphans(_ ctx: ModelContext) {
-        let referenced = Set(((try? ctx.fetch(FetchDescriptor<Recording>())) ?? []).map(\.fileName))
-        let takeFiles = Set(((try? ctx.fetch(FetchDescriptor<Take>())) ?? []).map(\.fileName))
-        let clipIDs = Set(((try? ctx.fetch(FetchDescriptor<Clip>())) ?? []).map(\.id))
+        guard let inUse = try? library(ctx).filesInUse() else { return }
         let videos = videos
         let takes = takes
         let holograms = holograms
         Task.detached(priority: .background) {
-            videos.sweepOrphans(keeping: referenced)
-            takes.sweepOrphans(keeping: takeFiles)   // same 10-minute window: a take may be saving right now
-            holograms.sweep(keeping: clipIDs)
+            videos.sweepOrphans(keeping: inUse.videos)
+            takes.sweepOrphans(keeping: inUse.takes)   // same 10-minute window: a take may be saving right now
+            holograms.sweep(keeping: inUse.clipIDs)
         }
     }
 }

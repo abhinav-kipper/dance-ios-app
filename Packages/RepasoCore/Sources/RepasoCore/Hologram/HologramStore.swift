@@ -31,12 +31,14 @@ public struct HologramStore: Sendable {
         try? FileManager.default.removeItem(at: file(for: clipID))
     }
 
-    /// Removes the holograms of clips that no longer exist; anything else in the folder is left alone.
+    /// Removes the holograms of clips that no longer exist; anything else in the folder is left alone. Nothing goes if
+    /// more would go than stay (see `OrphanRule`).
     public func sweep(keeping clipIDs: Set<UUID>) {
         let names = (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []
-        for name in names where name.hasSuffix(".json") {
-            guard let id = UUID(uuidString: String(name.dropLast(5))), !clipIDs.contains(id) else { continue }
-            try? FileManager.default.removeItem(at: directory.appendingPathComponent(name))
+        let ids = names.filter { $0.hasSuffix(".json") }.compactMap { UUID(uuidString: String($0.dropLast(5))) }
+        let orphans = ids.filter { !clipIDs.contains($0) }.map(\.uuidString)
+        for id in OrphanRule.deletable(orphans, keeping: ids.count - orphans.count) {
+            try? FileManager.default.removeItem(at: directory.appendingPathComponent("\(id).json"))
         }
     }
 

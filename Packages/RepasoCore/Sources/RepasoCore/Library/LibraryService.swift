@@ -26,6 +26,22 @@ public struct LibraryService {
         self.takeCleanup = takeCleanup
     }
 
+    // MARK: Files
+
+    /// The files and clips the library still uses.
+    public struct FilesInUse: Sendable, Equatable {
+        public let videos: Set<String>
+        public let takes: Set<String>
+        public let clipIDs: Set<UUID>
+    }
+
+    /// Throws if any part can't be read: then nothing can be called unused.
+    public func filesInUse() throws -> FilesInUse {
+        FilesInUse(videos: Set(try context.fetch(FetchDescriptor<Recording>()).map(\.fileName)),
+                   takes: Set(try context.fetch(FetchDescriptor<Take>()).map(\.fileName)),
+                   clipIDs: Set(try context.fetch(FetchDescriptor<Clip>()).map(\.id)))
+    }
+
     // MARK: Folders
 
     @discardableResult

@@ -16,7 +16,7 @@ struct RepasoApp: App {
     /// Held for the app's lifetime: a ModelContext traps once its container is gone. Nil while the store can't open.
     @State private var container: ModelContainer?
     @State private var openError: String?
-    /// UI tests use an empty in-memory store; the orphan sweep would then delete every real video.
+    /// UI tests use an in-memory store that knows none of the real files, so they never run the clean-up.
     private let uiTesting = ProcessInfo.processInfo.arguments.contains("-uiTesting")
     @State private var env: AppEnvironment
     @Environment(\.scenePhase) private var scenePhase
