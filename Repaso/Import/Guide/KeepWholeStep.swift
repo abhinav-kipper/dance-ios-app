@@ -50,6 +50,9 @@ struct KeepWholeStep: View {
                         .contentShape(Capsule())
                 }
                 .buttonStyle(PressableButtonStyle())
+                Text("Clips can't be made longer later")
+                    .font(.system(size: 13))
+                    .foregroundStyle(Theme.textSecondary)
             }
             .padding(.horizontal, Theme.gutter)
             .padding(.bottom, 12)
