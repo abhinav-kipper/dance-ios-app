@@ -98,6 +98,35 @@ final class GuidedImportTests: XCTestCase {
         XCTAssertFalse(app.staticTexts["Video file missing"].exists, "it plays from its own file")
     }
 
+    /// After a clip is named, the cutter is where that clip ended: the next move comes after it.
+    func testCutterCarriesOnAfterEachClip() throws {
+        try launchGuide()
+        app.buttons["Make clips"].tap()
+        let start = app.buttons["Mark start"]
+        XCTAssertTrue(start.waitForExistence(timeout: 5))
+        start.tap()
+        sleep(2)
+        button(beginningWith: "Mark end").tap()
+        XCTAssertTrue(app.buttons["Cancel"].waitForExistence(timeout: 3))
+        app.buttons["Cancel"].tap()
+        XCTAssertTrue(start.waitForExistence(timeout: 3))
+        XCTAssertEqual(playhead, 0, accuracy: 0.2, "Cancel goes back to where it began, to mark it again")
+
+        markClip("Turn A")
+        let afterA = playhead
+        XCTAssertGreaterThan(afterA, 1.5, "it carries on from the end of the clip")
+        markClip("Turn B")
+        XCTAssertGreaterThan(playhead, afterA + 1.5, "and after the next one")
+
+        // Leaving for the next step and coming back keeps your place too
+        let afterB = playhead
+        app.buttons["Done"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Keep the full video too?"].waitForExistence(timeout: 3))
+        app.buttons["Previous step"].tap()
+        XCTAssertTrue(start.waitForExistence(timeout: 5))
+        XCTAssertEqual(playhead, afterB, accuracy: 0.2)
+    }
+
     /// Back undoes a wrong tap: "Delete it", "Make clips", and "Use the whole video" with the clip it made.
     func testBackChangesAnAnswer() throws {
         try launchGuide()
@@ -206,6 +235,13 @@ final class GuidedImportTests: XCTestCase {
         snap("33-guide-name-\(clipName)")
         app.buttons["saveClip"].tap()
         XCTAssertTrue(name.waitForNonExistence(timeout: 3))
+    }
+
+    /// Seconds under the cutter's playhead.
+    private var playhead: Double {
+        let value = app.descendants(matching: .any)["Playhead"].firstMatch.value as? String ?? ""   // "00:30.0 of 00:52.4"
+        let parts = value.prefix { $0 != " " }.split(separator: ":").compactMap { Double($0) }
+        return parts.count == 2 ? parts[0] * 60 + parts[1] : -1
     }
 
     private func button(beginningWith prefix: String) -> XCUIElement {

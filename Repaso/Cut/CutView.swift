@@ -43,16 +43,30 @@ struct CutView: View {
                     made.selectedID = clip.id
                     made.visibleSeconds = CutStrip.visible(fitting: clip.length, duration: recording.duration)
                     made.seek(clip.start)
+                } else if let resumePoint {
+                    made.seek(resumePoint)
                 }
                 model = made
             }
             UIApplication.shared.isIdleTimerDisabled = true
+        }
+        .onChange(of: recording.clips.count) { old, new in
+            if new > old, let resumePoint { model?.seek(resumePoint) }
         }
         .onDisappear {
             UIApplication.shared.isIdleTimerDisabled = false
             model?.tearDown()
         }
         .toastHost(env)
+    }
+
+    /// In the import guide, where the last clip ended: the next move comes after it. Nil before the first clip, or when
+    /// there's no room left for another.
+    private var resumePoint: Double? {
+        guard onClipMarked != nil,
+              let end = recording.clips.filter({ !$0.coversWholeRecording }).max(by: { $0.sortIndex < $1.sortIndex })?.end,
+              end < recording.duration - ClipRange.minLength else { return nil }
+        return end
     }
 
     /// Done (or a pull down) leaves the cutter.
