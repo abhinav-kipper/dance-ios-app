@@ -28,6 +28,28 @@ struct PracticeTimingTests {
         #expect(t.clipTime(atTakeTime: 0) == 10)        // before the clip began: clamped
     }
 
+    /// Outside the clip the teacher waits: before it begins, and once it's over.
+    @Test func clipPlaysOnlyWhileTheTakeIsInsideIt() {
+        let t = TakeTimeline(clipStart: 10, clipEnd: 20, clipOffset: 2, recordedSpeed: 0.5)   // 2–22 s of the take
+        #expect(!t.isClipPlaying(atTakeTime: 0, forward: true))
+        #expect(t.isClipPlaying(atTakeTime: 2, forward: true))
+        #expect(t.isClipPlaying(atTakeTime: 21.9, forward: true))
+        #expect(!t.isClipPlaying(atTakeTime: 22, forward: true))
+        // Backwards: it starts from the clip's last frame and stops at its first.
+        #expect(!t.isClipPlaying(atTakeTime: 25, forward: false))
+        #expect(t.isClipPlaying(atTakeTime: 22, forward: false))
+        #expect(!t.isClipPlaying(atTakeTime: 2, forward: false))
+    }
+
+    @Test func timeUntilTheClipPlays() {
+        let t = TakeTimeline(clipStart: 10, clipEnd: 20, clipOffset: 2, recordedSpeed: 1)
+        #expect(t.takeTimeUntilClipPlays(from: 0.5, forward: true) == 1.5)
+        #expect(t.takeTimeUntilClipPlays(from: 5, forward: true) == nil, "already playing")
+        #expect(t.takeTimeUntilClipPlays(from: 13, forward: true) == nil, "it's over")
+        #expect(t.takeTimeUntilClipPlays(from: 15, forward: false) == 3)
+        #expect(t.takeTimeUntilClipPlays(from: 1, forward: false) == nil)
+    }
+
     @Test func threeQuarterSpeed() {
         let t = TakeTimeline(clipStart: 0, clipEnd: 9, clipOffset: 0, recordedSpeed: 0.75)
         #expect(t.clipTime(atTakeTime: 4) == 3)

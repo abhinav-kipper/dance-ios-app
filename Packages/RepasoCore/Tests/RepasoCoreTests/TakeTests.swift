@@ -106,6 +106,31 @@ struct TakeTests {
         #expect(removed.files == ["w.mov"])
     }
 
+    /// Trimming the clip's start moves where the clip begins, not the moment you were dancing to.
+    @Test(arguments: [1.0, 0.5])
+    func trimmingTheStartKeepsTakesInSync(speed: Double) throws {
+        let lib = LibraryService(context: try makeContext())
+        let clip = try makeFiledClip(lib)   // 10–20
+        let take = try lib.addTake(to: clip, fileName: "t.mov", duration: 20, recordedSpeed: speed)
+        func moment(_ takeTime: Double) -> Double { TakeTimeline(take, of: clip).clipTime(atTakeTime: takeTime) }
+        let before = moment(8)
+        try lib.updateRange(clip, start: 12, end: 20)
+        #expect(moment(8) == before, "trimmed shorter")
+        try lib.updateRange(clip, start: 7, end: 19)
+        #expect(moment(8) == before, "and made longer")
+        #expect(moment(0) == 10, "the take still begins where it was recorded")
+        try lib.updateRange(clip, start: 10, end: 20)
+        #expect(take.clipOffset == 0, "back to where it was")
+    }
+
+    @Test func trimmingPastTheEdgeUsesTheRealStart() throws {
+        let lib = LibraryService(context: try makeContext())
+        let clip = try makeFiledClip(lib)
+        let take = try lib.addTake(to: clip, fileName: "t.mov", duration: 10, recordedSpeed: 1)
+        try lib.updateRange(clip, start: -5, end: 20)
+        #expect(clip.start == 0 && take.clipOffset == -10)
+    }
+
     @Test func setTakeMirrorsRemembersBothSides() throws {
         let lib = LibraryService(context: try makeContext())
         let take = try lib.addTake(to: try makeFiledClip(lib), fileName: "t.mov", duration: 5, recordedSpeed: 1)

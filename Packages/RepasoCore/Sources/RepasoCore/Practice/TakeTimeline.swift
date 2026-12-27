@@ -36,6 +36,11 @@ public struct TakeTimeline: Sendable, Equatable {
         self.recordedSpeed = recordedSpeed > 0 ? recordedSpeed : 1
     }
 
+    /// `take` against its clip as it's trimmed now.
+    public init(_ take: Take, of clip: Clip) {
+        self.init(clipStart: clip.start, clipEnd: clip.end, clipOffset: take.clipOffset, recordedSpeed: take.recordedSpeed)
+    }
+
     public func clipTime(atTakeTime takeTime: Double) -> Double {
         min(max(clipStart + (takeTime - clipOffset) * recordedSpeed, clipStart), clipEnd)
     }
@@ -60,4 +65,17 @@ public struct TakeTimeline: Sendable, Equatable {
 
     /// Where in the take the teacher's clip ends.
     public var takeTimeOfClipEnd: Double { takeTime(atClipTime: clipEnd) }
+
+    /// Whether the teacher moves at this point of the take. A take can begin before the clip (its start was trimmed
+    /// since) and run on after it: there the teacher waits on the clip's first or last frame.
+    public func isClipPlaying(atTakeTime takeTime: Double, forward: Bool) -> Bool {
+        forward ? takeTime >= clipOffset && takeTime < takeTimeOfClipEnd
+                : takeTime > clipOffset && takeTime <= takeTimeOfClipEnd
+    }
+
+    /// Seconds of the take until the teacher starts moving; nil if they already are, or won't.
+    public func takeTimeUntilClipPlays(from takeTime: Double, forward: Bool) -> Double? {
+        let wait = forward ? clipOffset - takeTime : takeTime - takeTimeOfClipEnd
+        return wait > 0 ? wait : nil
+    }
 }

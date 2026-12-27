@@ -111,6 +111,68 @@ final class CameraPracticeUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Close player"].waitForExistence(timeout: 5), "back in the Player")
     }
 
+    /// A take still matches the class after its clip's start is trimmed: both sides stop on the moment you danced it.
+    func testCompareStaysInSyncAfterTrimming() throws {
+        continueAfterFailure = false
+        try openCamera(countdown: 1, extra: ["-playbackSpeed", "1"])   // whatever speed was used last
+        waitUntilReadyToRecord()
+        app.buttons["Record"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["rec"].firstMatch.waitForExistence(timeout: 8))
+        RunLoop.current.run(until: .now.addingTimeInterval(4))
+        app.buttons["Stop"].tap()
+        XCTAssertTrue(app.staticTexts["Takes (1)"].waitForExistence(timeout: 15))
+        let offset = pausedOffset()
+        app.buttons["Close compare"].tap()
+        app.buttons["Close camera"].tap()
+        XCTAssertTrue(app.buttons["Close player"].waitForExistence(timeout: 5))
+
+        // Trim the start, from the clip's row
+        app.closePlayer()
+        let row = button(beginningWith: "Wrap and unwrap")
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        row.press(forDuration: 1.0)
+        app.buttons["Trim…"].tap()
+        let handle = app.descendants(matching: .any)["Clip start"].firstMatch
+        XCTAssertTrue(handle.waitForExistence(timeout: 5))
+        let before = seconds(handle)
+        let grip = handle.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        grip.press(forDuration: 0.2, thenDragTo: grip.withOffset(CGVector(dx: 40, dy: 0)), withVelocity: 80,
+                   thenHoldForDuration: 0.3)
+        let trimmed = seconds(handle) - before
+        XCTAssertGreaterThan(trimmed, 0.5, "the start moved")
+        app.buttons["Done"].firstMatch.tap()
+
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        row.tap()
+        XCTAssertTrue(app.buttons["Close player"].waitForExistence(timeout: 5))
+        app.descendants(matching: .any)["Video"].firstMatch.tap()
+        app.showPlayerControls()
+        app.buttons["Practice with camera"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Takes (1)"].waitForExistence(timeout: 8))
+        app.buttons["Takes (1)"].tap()
+        XCTAssertTrue(app.staticTexts["Takes (1)"].waitForExistence(timeout: 8))
+        XCTAssertEqual(pausedOffset(), offset, accuracy: 0.1, "trimming \(trimmed) s didn't move them apart")
+        snap("45-compare-after-trim")
+    }
+
+    /// Seconds between the two sides once Compare is paused, past the trimmed part (class time − take time).
+    private func pausedOffset() -> Double {
+        let take = app.descendants(matching: .any)["take"].firstMatch
+        let teacher = app.descendants(matching: .any)["teacher"].firstMatch
+        waitFor(take, label: "Pause", "the take plays by itself")
+        let playing = expectation(for: NSPredicate { _, _ in MainActor.assumeIsolated { self.seconds(take) > 2.2 } }, evaluatedWith: take)
+        wait(for: [playing], timeout: 8)
+        take.tap()
+        waitFor(take, label: "Play", "paused")
+        RunLoop.current.run(until: .now.addingTimeInterval(0.5))
+        return seconds(teacher) - seconds(take)
+    }
+
+    /// An element's value, as seconds or mm:ss.s.
+    private func seconds(_ element: XCUIElement) -> Double {
+        value(of: element).split(separator: ":").reduce(0) { $0 * 60 + (Double($1.filter { "0123456789.".contains($0) }) ?? 0) }
+    }
+
     /// Hologram: pick the teacher's dancers on the clip's first frame; their outlines show on the camera.
     /// `-fakePeople` stands in for Vision with two dancers, Dancer 1 on the left.
     func testPickDancersShowsHologram() throws {

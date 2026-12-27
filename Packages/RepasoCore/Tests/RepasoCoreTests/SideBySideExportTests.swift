@@ -185,6 +185,41 @@ struct SideBySideExportTests {
         #expect(try await video.load(.naturalSize) == SideBySideExport.frame(layout, teacher: square, take: square).size)
     }
 
+    /// A clip trimmed since the take was recorded begins part-way into it: until then the teacher waits on their
+    /// first frame (not a black half).
+    @Test func teacherWaitsOnTheFirstFrame() async throws {
+        let dir = try TestVideo.tempDir()
+        let teacher = try await TestVideo.make(seconds: 4, in: dir)   // grey, lighter as it goes
+        let take = try await TestVideo.make(seconds: 3, in: dir)
+        let out = dir.appendingPathComponent("both.mp4")
+        let timeline = TakeTimeline(clipStart: 3, clipEnd: 4, clipOffset: 1.5, recordedSpeed: 1)
+        try await SideBySideExporter.export(take: take, teacher: teacher, timeline: timeline, takeDuration: 3,
+                                            layout: .whole, mirrorTake: false, mirrorTeacher: false, to: out) { _ in }
+        let asset = AVURLAsset(url: out)
+        #expect(abs(try await asset.load(.duration).seconds - 3) < 0.15)
+        let early = try await brightness(of: asset, at: 0.5)
+        let start = try await brightness(of: asset, at: 1.55)
+        #expect(early.teacher > 0.3, "not black")
+        #expect(abs(early.teacher - start.teacher) < 0.05, "the clip's first frame")
+        #expect(early.take < start.take, "while you already dance")
+        #expect(try await brightness(of: asset, at: 2.3).teacher > start.teacher, "then they move too")
+    }
+
+    /// The middle pixel of each half, 0 (black) to 1.
+    private func brightness(of asset: AVAsset, at seconds: Double) async throws -> (teacher: Double, take: Double) {
+        let generator = AVAssetImageGenerator(asset: asset)
+        generator.requestedTimeToleranceBefore = .zero
+        generator.requestedTimeToleranceAfter = .zero
+        let image = try await generator.image(at: CMTime(seconds: seconds, preferredTimescale: 600)).image
+        var pixels = [UInt8](repeating: 0, count: image.width * image.height)
+        let ctx = try #require(CGContext(data: &pixels, width: image.width, height: image.height, bitsPerComponent: 8,
+                                         bytesPerRow: image.width, space: CGColorSpaceCreateDeviceGray(),
+                                         bitmapInfo: CGImageAlphaInfo.none.rawValue))
+        ctx.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        let row = image.height / 2 * image.width
+        return (Double(pixels[row + image.width / 4]) / 255, Double(pixels[row + image.width * 3 / 4]) / 255)
+    }
+
     private let quarterTurn = CGAffineTransform(a: 0, b: 1, c: -1, d: 0, tx: 1080, ty: 0)
 
     private func expectRect(_ r: CGRect, _ q: CGRect, sourceLocation: SourceLocation = #_sourceLocation) {

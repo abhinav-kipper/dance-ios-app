@@ -304,7 +304,8 @@ final class CompareModel: Identifiable {
         guard teacherPlayer.currentItem != nil else { return }
         let clipTime = timeline.clipTime(atTakeTime: t)
         let pastEnd = direction > 0 ? clipTime >= clip.end - 0.02 : clipTime <= clip.start + 0.02
-        if pastEnd {
+        if pastEnd || !timeline.isClipPlaying(atTakeTime: t, forward: direction > 0) {
+            // The clip is over at this point of the take, or hasn't begun: they wait on that frame.
             teacherPlayer.pause()
             seekTeacher(to: clipTime)
         } else {
@@ -312,27 +313,36 @@ final class CompareModel: Identifiable {
         }
     }
 
-    /// Re-cues the teacher every half second if it's more than a frame away from where the take says it should be.
+    /// Re-cues the teacher every half second if it's more than a frame away from where the take says it should be, and
+    /// sets it off when the take reaches the clip.
     private func startDriftCheck() {
         driftTask?.cancel()
         driftTask = Task { [weak self] in
             while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(0.5))
+                try? await Task.sleep(for: .seconds(self?.untilNextCheck ?? 0.5))
                 guard !Task.isCancelled, let self, self.isPlaying else { return }
                 self.correctDrift()
             }
         }
     }
 
+    private static let cueLead = 0.05
+
+    private var untilNextCheck: Double {
+        guard let wait = timeline.takeTimeUntilClipPlays(from: currentTakeTime, forward: !isReversing) else { return 0.5 }
+        return min(0.5, max(0.02, wait / currentRates.take - Self.cueLead))
+    }
+
     private func correctDrift() {
         guard teacherPlayer.currentItem != nil, takePlayer.rate != 0 else { return }
         let rates = currentRates
         let direction: Double = isReversing ? -1 : 1
-        let lead = 0.05
+        let lead = Self.cueLead
         let host = PlayerSync.hostTime(after: lead)
         let takeAtHost = currentTakeTime + lead * rates.take * direction
         let expected = timeline.clipTime(atTakeTime: takeAtHost)
-        guard expected > clip.start + 0.02, expected < clip.end - 0.02 else { return }
+        guard timeline.isClipPlaying(atTakeTime: takeAtHost, forward: !isReversing),
+              isReversing ? expected > clip.start + 0.02 : expected < clip.end - 0.02 else { return }
         let teacherNow = teacherPlayer.currentTime().seconds
         let teacherAtHost = teacherNow + lead * Double(teacherPlayer.rate)
         if teacherPlayer.rate == 0 || !teacherNow.isFinite || abs(teacherAtHost - expected) > 1 / frameRate {
@@ -391,6 +401,6 @@ final class CompareModel: Identifiable {
     }
 
     private static func timeline(for take: Take, clip: Clip) -> TakeTimeline {
-        TakeTimeline(clipStart: clip.start, clipEnd: clip.end, clipOffset: take.clipOffset, recordedSpeed: take.recordedSpeed)
+        TakeTimeline(take, of: clip)
     }
 }

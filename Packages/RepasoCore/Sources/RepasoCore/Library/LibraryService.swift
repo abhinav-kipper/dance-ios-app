@@ -193,8 +193,13 @@ public struct LibraryService {
         try addClip(to: recording, name: name, instructors: instructors, start: 0, end: recording.duration)
     }
 
+    /// Trims the clip. Its takes keep showing the moment they were danced to: the new start is that much later (or
+    /// earlier) in each of them, at the speed the teacher played while it was recorded.
     public func updateRange(_ clip: Clip, start: Double, end: Double) throws {
         let range = ClipRange.normalized(start: start, end: end, duration: clip.recording?.duration ?? end)
+        for take in clip.takes {
+            take.clipOffset = TakeTimeline(take, of: clip).takeTime(atClipTime: range.lowerBound)
+        }
         clip.start = range.lowerBound
         clip.end = range.upperBound
         try save()

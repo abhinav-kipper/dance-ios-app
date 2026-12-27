@@ -2,8 +2,8 @@ import AVFoundation
 
 /// Writes a take and its clip side by side to one .mp4 in the chosen layout: the teacher on the left, you on the
 /// right, each mirrored as chosen in Compare. The video runs as long as the take; the class video's sound plays
-/// with it (slowed for a slow take, as you heard it while recording), and the teacher holds their last frame if the
-/// take runs on.
+/// with it (slowed for a slow take, as you heard it while recording). The teacher waits on their first frame if the take
+/// begins before the clip does, and holds their last if it runs on.
 public enum SideBySideExporter {
     public enum ExportError: Error { case noVideo, unavailable }
 
@@ -91,7 +91,8 @@ public enum SideBySideExporter {
         return layer
     }
 
-    /// The clip's part of `track`, stretched to the take's time; with `holdingUntil`, its last frame then stays.
+    /// The clip's part of `track`, stretched to the take's time; with `holdingUntil`, its first frame fills the time
+    /// before it and its last frame stays after it.
     private static func place(_ segment: SideBySideExport.Segment, of track: AVAssetTrack,
                               in target: AVMutableCompositionTrack, holdingUntil end: Double?) throws {
         let played = segment.takeEnd - segment.takeStart
@@ -102,11 +103,23 @@ public enum SideBySideExporter {
             target.scaleTimeRange(CMTimeRange(start: time(segment.takeStart), duration: source.duration),
                                   toDuration: time(played))
         }
-        guard let end, end - segment.takeEnd > 0.05 else { return }
-        let lastFrame = range(max(segment.clipStart, segment.clipEnd - 1.0 / 30), segment.clipEnd)
-        try target.insertTimeRange(lastFrame, of: track, at: time(segment.takeEnd))
-        target.scaleTimeRange(CMTimeRange(start: time(segment.takeEnd), duration: lastFrame.duration),
-                              toDuration: time(end - segment.takeEnd))
+        guard let end else { return }
+        let frame = min(1.0 / 30, segment.clipEnd - segment.clipStart)
+        if end - segment.takeEnd > 0.05 {
+            try hold(range(segment.clipEnd - frame, segment.clipEnd), of: track, in: target, from: segment.takeEnd, to: end)
+        }
+        if segment.takeStart > 0 {
+            // The empty time before the clip is already in the track, so it's replaced, not pushed along.
+            target.removeTimeRange(range(0, segment.takeStart))
+            try hold(range(segment.clipStart, segment.clipStart + frame), of: track, in: target, from: 0, to: segment.takeStart)
+        }
+    }
+
+    /// Inserts one frame, stretched to fill `from`–`to`.
+    private static func hold(_ frame: CMTimeRange, of track: AVAssetTrack, in target: AVMutableCompositionTrack,
+                             from: Double, to: Double) throws {
+        try target.insertTimeRange(frame, of: track, at: time(from))
+        target.scaleTimeRange(CMTimeRange(start: time(from), duration: frame.duration), toDuration: time(to) - time(from))
     }
 
     private static func time(_ seconds: Double) -> CMTime { CMTime(seconds: seconds, preferredTimescale: 600) }
